@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catálogo 0 KM | Somente para Lojistas</title>
+  <meta name="description" content="Catálogo exclusivo de motocicletas 0 km no atacado somente para lojistas e revendedores. Consulte estoque, preços para faturamento e faça seus pedidos diretamente online.">
+  
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dc2626' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18.5' cy='17.5' r='3.5'/%3E%3Ccircle cx='5.5' cy='17.5' r='3.5'/%3E%3Ccircle cx='15' cy='5' r='1'/%3E%3Cpath d='M12 17.5V14l-3-3 4-3 2 3h2'/%3E%3C/svg%3E">
+  
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#fef2f2',
+              100: '#fee2e2',
+              500: '#ef4444',
+              600: '#dc2626',
+              700: '#b91c1c',
+              800: '#991b1b',
+              900: '#7f1d1d',
+            },
+            neutral: {
+              850: '#1f242d',
+              950: '#0b0f17',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Outfit', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Supabase JS Client (Pronto para conexão) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-[#f8fafc] text-slate-800 antialiased font-sans min-h-screen flex flex-col selection:bg-red-500 selection:text-white">
+
+  <!-- ========================================================================= -->
+  <!-- TOP BANNER DE COMUNICADO B2B -->
+  <!-- ========================================================================= -->
+  <div class="bg-slate-900 text-slate-200 text-xs py-2 px-4 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">B2B Atacado</span>
+        <span class="text-slate-300 font-medium">Portal Exclusivo • Somente para Lojistas e Revendedores de Motos 0 KM</span>
+      </div>
+      <div class="flex items-center gap-4 text-slate-400">
+        <span class="hidden sm:inline-flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i> Faturamento Direto com NF & Garantia
+        </span>
+        <button id="btnOpenAdminAuth" class="text-slate-300 hover:text-white transition flex items-center gap-1 font-medium hover:underline">
+          <i data-lucide="lock" class="w-3 h-3 text-red-400"></i> Painel Lojista / Admin
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- HEADER PRINCIPAL -->
+  <!-- ========================================================================= -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm transition-all">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+      
+      <!-- LOGO & IDENTIDADE -->
+      <a href="#" class="flex items-center gap-3 group focus:outline-none">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-red-600 to-red-500 flex items-center justify-center text-white shadow-md shadow-red-500/20 group-hover:scale-105 transition-transform">
+          <i data-lucide="bike" class="w-7 h-7"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-slate-950">REI DAS MOTOS</span>
+            <span class="text-xs font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-red-100 text-red-700">0KM</span>
+          </div>
+          <p class="text-xs text-slate-500 font-medium hidden sm:block">Distribuição & Faturamento Direto • <strong class="text-slate-700">Somente para Lojistas</strong></p>
+        </div>
+      </a>
+
+      <!-- AÇÕES DO HEADER: STATUS / CONTATO / CARRINHO -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- BOTÃO WHATSAPP CONTATO -->
+        <a id="btnHeaderWhatsApp" href="https://wa.me/5598988888888?text=Olá,%20gostaria%20de%20informações%20sobre%20o%20catálogo%20de%20motos%200km" target="_blank" rel="noopener noreferrer" class="hidden md:inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition border border-slate-200">
+          <i data-lucide="message-circle" class="w-4 h-4 text-emerald-600"></i>
+          <span>Suporte Comercial</span>
+        </a>
+
+        <!-- BOTÃO MODO PREÇO (LOJISTA / TABELA) -->
+        <button id="btnTogglePrecoModo" class="hidden lg:flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition" title="Alternar visão detalhada de preços">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-slate-500"></i>
+          <span id="txtModoPreco">Preços: Detalhado</span>
+        </button>
+
+        <!-- BOTÃO MEU PEDIDO COM CONTADOR -->
+        <button id="btnOpenCart" class="relative flex items-center gap-2.5 px-4 sm:px-5 py-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-semibold rounded-xl shadow-md shadow-red-600/25 transition">
+          <i data-lucide="shopping-bag" class="w-5 h-5"></i>
+          <span class="text-sm tracking-wide hidden xs:inline">MEU PEDIDO</span>
+          <span id="cartCountBadge" class="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 text-xs font-black bg-white text-red-700 rounded-full shadow-sm">
+            0
+          </span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ========================================================================= -->
+  <!-- BARRA DE PESQUISA, FILTROS E CATEGORIAS (INSPIRADO NA HONDA MOTOS) -->
+  <!-- ========================================================================= -->
+  <section class="bg-white border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      
+      <!-- CABEÇALHO DA SEÇÃO -->
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+        <div>
+          <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg mb-2">
+            <span class="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
+            Tabela de Atacado B2B • Somente para Lojistas
+          </div>
+          <h1 class="text-2xl sm:text-3xl lg:text-4xl font-display font-extrabold text-slate-900 tracking-tight flex flex-wrap items-center gap-3">
+            <span>Catálogo de Motos 0 KM</span>
+            <span class="text-xs sm:text-sm font-black uppercase tracking-wider px-3 py-1 rounded-lg bg-red-600 text-white shadow-sm shadow-red-600/30">
+              Somente para Lojistas
+            </span>
+          </h1>
+          <p class="text-sm text-slate-500 mt-1 max-w-2xl">
+            Tabela exclusiva de atacado com preços para faturamento direto. Selecione os modelos e monte seu pedido comercial.
+          </p>
+        </div>
+
+        <!-- CAMPO DE PESQUISA RÁPIDA -->
+        <div class="w-full md:w-80 relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input 
+            type="text" 
+            id="searchInput" 
+            placeholder="Pesquise por modelo, marca ou cilindrada..." 
+            class="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition"
+          >
+          <button id="btnClearSearch" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- LINHA DE FILTROS: ORDENAÇÃO E DISPONIBILIDADE -->
+      <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+        <div class="flex items-center gap-2">
+          <span class="font-medium text-slate-500">Exibindo:</span>
+          <span id="filteredCountText" class="font-bold text-slate-900">0 modelos encontrados</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Filtro de Disponibilidade -->
+          <div class="flex items-center gap-1.5">
+            <label for="filterDisponibilidade" class="text-slate-500">Estoque:</label>
+            <select id="filterDisponibilidade" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-red-500">
+              <option value="todos">Todos os status</option>
+              <option value="pronta_entrega">Pronta Entrega</option>
+              <option value="sob_encomenda">Sob Encomenda</option>
+              <option value="poucas_unidades">Poucas Unidades</option>
+            </select>
+          </div>
+
+          <!-- Ordenação -->
+          <div class="flex items-center gap-1.5">
+            <label for="sortBy" class="text-slate-500">Ordenar:</label>
+            <select id="sortBy" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-red-500">
+              <option value="destaques">Destaques Primeiro</option>
+              <option value="menor_preco">Menor Preço</option>
+              <option value="maior_preco">Maior Preço</option>
+              <option value="cilindrada">Maior Cilindrada</option>
+              <option value="nome">Ordem Alfabética</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- VITRINE DE MOTOCICLETAS (CARDS EM GRADE) -->
+  <!-- ========================================================================= -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+    
+    <!-- GRID DE PRODUTOS -->
+    <div id="motosGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      <!-- Inserido dinamicamente via JavaScript -->
+    </div>
+
+    <!-- ESTADO VAZIO CASO NENHUM PRODUTO ENCONTRADO -->
+    <div id="emptyCatalogState" class="hidden py-16 text-center max-w-md mx-auto">
+      <div class="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-4">
+        <i data-lucide="bike" class="w-8 h-8"></i>
+      </div>
+      <h3 class="text-lg font-bold text-slate-800">Nenhum modelo encontrado</h3>
+      <p class="text-sm text-slate-500 mt-1 mb-6">Não encontramos nenhuma motocicleta com os filtros ou termo pesquisado.</p>
+      <button id="btnResetFilters" class="px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-xl hover:bg-slate-800 transition">
+        Limpar Filtros e Ver Todas
+      </button>
+    </div>
+
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL DE DETALHES DA MOTOCICLETA (COM GALERIA DE ATÉ 6 FOTOS) -->
+  <!-- ========================================================================= -->
+  <div id="modalDetalhes" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="relative bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col border border-slate-100 animate-fadeIn">
+      
+      <!-- CABEÇALHO DO MODAL -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white sticky top-0 z-10">
+        <div class="flex items-center gap-2">
+          <span id="modalMarcaBadge" class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-800">HONDA</span>
+          <span id="modalDisponibilidadeBadge" class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Pronta Entrega</span>
+        </div>
+        <button id="btnCloseModalDetalhes" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- CORPO DO MODAL (ROLAGEM SUAVE) -->
+      <div class="overflow-y-auto p-6 space-y-6">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          
+          <!-- COLUNA ESQUERDA: GALERIA DE ATÉ 6 FOTOS -->
+          <div class="lg:col-span-7 flex flex-col gap-3">
+            <!-- FOTO PRINCIPAL AMPLIADA -->
+            <div class="relative bg-slate-50 border border-slate-200/80 rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center group">
+              <img id="modalMainImage" src="" alt="Foto da Moto" class="w-full h-full object-contain p-4 transition-transform duration-300 group-hover:scale-105">
+              
+              <!-- Badges sobre a foto -->
+              <div id="modalPromoTag" class="hidden absolute top-3 left-3 bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-md shadow-md uppercase tracking-wide">
+                Condição Especial
+              </div>
+
+              <!-- Indicador de Foto Atual -->
+              <div class="absolute bottom-3 right-3 bg-slate-900/75 backdrop-blur-md text-white text-[11px] font-semibold px-2 py-1 rounded-md">
+                <span id="modalCurrentPhotoIndex">1</span>/<span id="modalTotalPhotos">6</span> Fotos
+              </div>
+            </div>
+
+            <!-- MINIATURAS (ATÉ 6 FOTOS PARA NAVEGAÇÃO FÁCIL) -->
+            <div>
+              <p class="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-1.5">
+                <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                Ângulos e Detalhes da Motocicleta (Clique para ver):
+              </p>
+              <div id="modalThumbnailsContainer" class="grid grid-cols-6 gap-2">
+                <!-- Inserido dinamicamente (até 6 thumbnails) -->
+              </div>
+            </div>
+
+            <!-- SELETOR DE CORES DISPONÍVEIS -->
+            <div class="mt-2 pt-4 border-t border-slate-100">
+              <p class="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
+                <i data-lucide="palette" class="w-3.5 h-3.5 text-slate-400"></i>
+                Cores Disponíveis para Pedido:
+              </p>
+              <div id="modalColorsContainer" class="flex flex-wrap gap-2">
+                <!-- Cores dinâmicas -->
+              </div>
+            </div>
+
+          </div>
+
+          <!-- COLUNA DIREITA: TÍTULO, PREÇOS DUPLOS E AÇÃO DE COMPRA -->
+          <div class="lg:col-span-5 flex flex-col justify-between">
+            <div>
+              <h2 id="modalNomeModelo" class="text-2xl font-display font-extrabold text-slate-950 tracking-tight leading-tight">
+                Nome do Modelo
+              </h2>
+              <p id="modalAnoVersao" class="text-xs text-slate-500 font-medium mt-1">
+                Ano/Modelo 2025/2025 • 0 KM com Nota Fiscal
+              </p>
+
+              <!-- QUADRO DE VALORES EDITÁVEIS EM DUAS PARTES (PREÇO PARA FATURAR & PREÇO FATURADO) -->
+              <div class="mt-5 p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100/70 border border-slate-200">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center justify-between">
+                  <span>Estrutura de Preços B2B</span>
+                  <span class="text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded text-[10px] font-bold">Tabela Lojista</span>
+                </div>
+
+                <div class="space-y-3">
+                  <!-- 1. PREÇO PARA FATURAR (BASE / WHOLESALE) -->
+                  <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200/80 shadow-xs">
+                    <div>
+                      <span class="text-xs font-bold text-slate-700 block">Preço para Faturar:</span>
+                      <span class="text-[11px] text-slate-500">Custo base da montadora / distribuidor</span>
+                    </div>
+                    <div class="text-right">
+                      <span id="modalPrecoParaFaturar" class="text-base font-extrabold text-slate-900 font-mono">
+                        R$ 0,00
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- 2. PREÇO FATURADO (PREÇO LOJISTA / REVENDA) -->
+                  <div class="flex items-center justify-between bg-red-50/60 p-3 rounded-xl border border-red-200 shadow-xs">
+                    <div>
+                      <span class="text-xs font-black text-red-900 block flex items-center gap-1">
+                        Preço Faturado:
+                        <span class="text-[10px] bg-red-600 text-white font-bold px-1.5 py-0.2 rounded">Lojista</span>
+                      </span>
+                      <span class="text-[11px] text-red-700/80">Valor final de faturamento por unidade</span>
+                    </div>
+                    <div class="text-right">
+                      <span id="modalPrecoFaturado" class="text-xl font-display font-extrabold text-red-600">
+                        R$ 0,00
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- Margem Estimada / Lucro Médio Sugerido -->
+                  <div id="modalMargemInfo" class="text-[11px] text-slate-500 flex items-center justify-between pt-1 px-1">
+                    <span>Margem / Diferencial de Faturamento:</span>
+                    <span id="modalMargemValor" class="font-bold text-emerald-600 font-mono">+ R$ 0,00</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- QUANTIDADE E ADICIONAR AO PEDIDO -->
+              <div class="mt-6 space-y-3">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-bold text-slate-700">Quantidade de Motos:</label>
+                  <span id="modalEstoqueTexto" class="text-xs text-slate-500">Estoque: Disponível</span>
+                </div>
+
+                <div class="flex items-center gap-3">
+                  <!-- Stepper de Quantidade -->
+                  <div class="flex items-center border border-slate-300 rounded-xl bg-white overflow-hidden shadow-xs">
+                    <button id="modalBtnMinusQty" class="p-3 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+                      <i data-lucide="minus" class="w-4 h-4"></i>
+                    </button>
+                    <input id="modalInputQty" type="number" min="1" value="1" class="w-14 text-center text-sm font-bold text-slate-900 focus:outline-none bg-transparent">
+                    <button id="modalBtnPlusQty" class="p-3 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+                      <i data-lucide="plus" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+
+                  <!-- Botão Adicionar ao Pedido -->
+                  <button id="modalBtnAddToCart" class="flex-1 flex items-center justify-center gap-2 py-3 px-4 bg-red-600 hover:bg-red-700 active:scale-98 text-white font-bold rounded-xl shadow-md shadow-red-600/30 transition text-sm">
+                    <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+                    <span>ADICIONAR AO PEDIDO</span>
+                  </button>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- GARANTIA & NOTAS -->
+            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center gap-4 text-[11px] text-slate-500">
+              <span class="flex items-center gap-1"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i> 100% 0 KM</span>
+              <span class="flex items-center gap-1"><i data-lucide="file-text" class="w-3.5 h-3.5 text-slate-500"></i> Faturamento com NF</span>
+              <span class="flex items-center gap-1"><i data-lucide="truck" class="w-3.5 h-3.5 text-blue-500"></i> Envio p/ Loja</span>
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- ESPECIFICAÇÕES TÉCNICAS (PARTE DE ESPECIFICAÇÃO) -->
+        <div class="pt-6 border-t border-slate-100">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="wrench" class="w-4 h-4 text-red-600"></i>
+            Especificações Técnicas
+          </h3>
+          <div id="modalSpecsContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 text-xs">
+            <!-- Inserido dinamicamente -->
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- DRAWER / CARRINHO DE PEDIDOS (MEU PEDIDO) -->
+  <!-- ========================================================================= -->
+  <div id="cartDrawer" class="fixed inset-0 z-50 overflow-hidden hidden">
+    <!-- Fundo escuro backdrop -->
+    <div id="cartBackdrop" class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"></div>
+
+    <div class="absolute inset-y-0 right-0 max-w-full flex pl-10">
+      <div class="w-screen max-w-md bg-white shadow-2xl flex flex-col border-l border-slate-200">
+        
+        <!-- CABEÇALHO DO CARRINHO -->
+        <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-white">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
+              <i data-lucide="shopping-bag" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Meu Pedido Comercial</h2>
+              <p class="text-xs text-slate-500"><span id="cartDrawerCount">0</span> itens selecionados</p>
+            </div>
+          </div>
+          <button id="btnCloseCart" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- LISTA DE ITENS DO PEDIDO -->
+        <div id="cartItemsContainer" class="flex-1 overflow-y-auto p-6 space-y-4">
+          <!-- Inserido via JavaScript -->
+        </div>
+
+        <!-- ESTADO VAZIO DO CARRINHO -->
+        <div id="cartEmptyState" class="hidden flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <div class="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+            <i data-lucide="shopping-cart" class="w-8 h-8"></i>
+          </div>
+          <h4 class="text-base font-bold text-slate-800">Seu pedido está vazio</h4>
+          <p class="text-xs text-slate-500 mt-1 mb-6 max-w-xs">Navegue pelas motocicletas no catálogo e adicione os modelos desejados para sua revenda.</p>
+          <button id="btnContinueShopping" class="px-5 py-2.5 bg-red-600 text-white text-xs font-bold rounded-xl hover:bg-red-700 transition">
+            VER CATÁLOGO DE MOTOS
+          </button>
+        </div>
+
+        <!-- RODAPÉ DO CARRINHO COM TOTAIS E BOTÃO CONTINUAR -->
+        <div id="cartFooter" class="p-6 bg-slate-50 border-t border-slate-200 space-y-4">
+          <div class="space-y-1.5 text-xs">
+            <div class="flex justify-between text-slate-500">
+              <span>Total de Motocicletas:</span>
+              <span id="cartTotalUnits" class="font-bold text-slate-800">0 unidades</span>
+            </div>
+            <div class="flex justify-between text-slate-500">
+              <span>Tipo de Solicitação:</span>
+              <span class="font-medium text-slate-700">Faturamento Atacado B2B</span>
+            </div>
+            <div class="pt-2 border-t border-slate-200 flex justify-between items-baseline">
+              <span class="text-sm font-bold text-slate-900">Total Estimado do Pedido:</span>
+              <span id="cartTotalPrice" class="text-xl font-display font-black text-red-600">R$ 0,00</span>
+            </div>
+          </div>
+
+          <button id="btnGoToCheckout" class="w-full flex items-center justify-center gap-2 py-3.5 bg-red-600 hover:bg-red-700 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md shadow-red-600/30 transition">
+            <span>AVANÇAR PARA IDENTIFICAÇÃO</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+
+          <button id="btnClearCart" class="w-full text-center text-xs text-slate-500 hover:text-red-600 font-medium transition py-1">
+            Limpar todos os itens
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL DE FINALIZAÇÃO DO PEDIDO (IDENTIFICAÇÃO DO LOJISTA) -->
+  <!-- ========================================================================= -->
+  <div id="modalCheckout" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="relative bg-white w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col border border-slate-100 animate-fadeIn">
+      
+      <!-- CABEÇALHO CHECKOUT -->
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Etapa Final</span>
+          <h2 class="text-lg font-bold text-slate-950">Identificação da Loja / Revendedor</h2>
+        </div>
+        <button id="btnCloseCheckout" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- FORMULÁRIO DE IDENTIFICAÇÃO DO LOJISTA -->
+      <form id="formCheckout" class="p-6 space-y-4 overflow-y-auto">
+        
+        <!-- RESUMO RÁPIDO DO PEDIDO -->
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs">
+          <div>
+            <span class="text-slate-500 block">Itens no Pedido:</span>
+            <span id="checkoutSummaryUnits" class="font-bold text-slate-800">0 unidades selecionadas</span>
+          </div>
+          <div class="text-right">
+            <span class="text-slate-500 block">Valor Previsto:</span>
+            <span id="checkoutSummaryTotal" class="font-extrabold text-red-600 text-sm">R$ 0,00</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Nome da Loja -->
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nome Fantasia da Loja *</label>
+            <div class="relative">
+              <i data-lucide="store" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="lojaNome" required placeholder="Ex: Moto Peças e Revenda São Luís" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+          </div>
+
+          <!-- Nome do Responsável -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nome do Responsável *</label>
+            <div class="relative">
+              <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="lojaResponsavel" required placeholder="Ex: Carlos Silva" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+          </div>
+
+          <!-- CNPJ -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">CNPJ da Empresa *</label>
+            <div class="relative">
+              <i data-lucide="briefcase" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="lojaCNPJ" required placeholder="00.000.000/0000-00" maxlength="18" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+          </div>
+
+          <!-- WhatsApp / Telefone -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Telefone / WhatsApp Comercial *</label>
+            <div class="relative">
+              <i data-lucide="phone" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="tel" id="lojaTelefone" required placeholder="(98) 98888-8888" maxlength="15" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+          </div>
+
+          <!-- Cidade e Estado -->
+          <div class="grid grid-cols-3 gap-2">
+            <div class="col-span-2">
+              <label class="block text-xs font-bold text-slate-700 mb-1">Cidade *</label>
+              <input type="text" id="lojaCidade" required placeholder="São Luís" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">UF *</label>
+              <input type="text" id="lojaUF" required placeholder="MA" maxlength="2" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm uppercase text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+          </div>
+
+          <!-- Observações do Pedido -->
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Observações do Pedido (Opcional)</label>
+            <textarea id="lojaObservacoes" rows="2" placeholder="Ex: Preferência para cores pretas e vermelhas; necessidade de entrega até o fim do mês..." class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500"></textarea>
+          </div>
+        </div>
+
+        <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+          <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+          <span>Este pedido é uma <strong>solicitação comercial de faturamento</strong>. Nenhum pagamento é cobrado neste momento. Nossa equipe entrará em contato para confirmar a disponibilidade de chassi e emissão da NF.</span>
+        </div>
+
+        <!-- BOTÃO PRINCIPAL ENVIAR PEDIDO -->
+        <button type="submit" id="btnSubmitOrder" class="w-full py-3.5 bg-red-600 hover:bg-red-700 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md shadow-red-600/30 transition flex items-center justify-center gap-2">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span>ENVIAR PEDIDO COMERCIAL</span>
+        </button>
+
+      </form>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL DE CONFIRMAÇÃO DE PEDIDO ENVIADO COM SUCESSO -->
+  <!-- ========================================================================= -->
+  <div id="modalOrderSuccess" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl p-6 sm:p-8 text-center animate-fadeIn border border-slate-100">
+      
+      <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+        <i data-lucide="check-circle" class="w-10 h-10"></i>
+      </div>
+
+      <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Solicitação Enviada com Sucesso</span>
+      <h2 class="text-2xl font-display font-black text-slate-900 mt-1 mb-2">Pedido Registrado!</h2>
+      <p class="text-sm text-slate-500 mb-4">
+        O número de identificação do seu pedido comercial é:
+      </p>
+
+      <div class="inline-block bg-slate-100 border border-slate-200 rounded-xl px-5 py-2.5 text-lg font-mono font-black text-slate-900 mb-6">
+        <span id="successOrderId">#PED-00000</span>
+      </div>
+
+      <!-- Resumo rápido -->
+      <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 text-left text-xs space-y-2 mb-6">
+        <div class="flex justify-between">
+          <span class="text-slate-500">Loja:</span>
+          <span id="successLojaNome" class="font-bold text-slate-800">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Total de Motocicletas:</span>
+          <span id="successQtdMotos" class="font-bold text-slate-800">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Valor Total Estimado:</span>
+          <span id="successTotal" class="font-black text-red-600 text-sm">-</span>
+        </div>
+      </div>
+
+      <!-- Ações de Envio -->
+      <div class="space-y-3">
+        <a id="btnSuccessWhatsApp" href="#" target="_blank" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2">
+          <i data-lucide="message-circle" class="w-5 h-5"></i>
+          <span>Confirmar e Enviar pelo WhatsApp</span>
+        </a>
+
+        <button id="btnSuccessPrint" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span>Imprimir / Salvar Resumo em PDF</span>
+        </button>
+
+        <button id="btnSuccessClose" class="w-full py-2 text-slate-500 hover:text-slate-800 text-xs font-medium">
+          Voltar ao Catálogo
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- PAINEL ADMINISTRATIVO (COMPLETO) -->
+  <!-- ========================================================================= -->
+  <!-- Modal de Login Admin -->
+  <div id="modalAdminAuth" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-6 border border-slate-100">
+      <div class="flex justify-between items-center mb-4">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-red-100 text-red-600 flex items-center justify-center">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+          <h3 class="font-bold text-slate-900 text-sm">Acesso Administrativo</h3>
+        </div>
+        <button id="btnCloseAdminAuth" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4">Digite o PIN ou senha para gerenciar preços, modelos e pedidos.</p>
+      
+      <form id="formAdminAuth" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Senha de Acesso</label>
+          <input type="password" id="adminPasswordInput" placeholder="Senha padrão: admin123" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-red-500">
+          <span class="text-[11px] text-slate-400 mt-1 block">Dica: a senha inicial é <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600 font-mono">admin123</code></span>
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition">
+          Entrar no Painel
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Painel Administrativo Completo (Fullscreen Overlay) -->
+  <div id="adminPanelDrawer" class="fixed inset-0 z-50 bg-slate-100 hidden flex-col overflow-y-auto">
+    <!-- Barra superior do Admin -->
+    <header class="bg-slate-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20 shadow-md">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center text-white font-black">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-bold">Painel de Gestão Comercial & Catálogo</h2>
+          <p class="text-xs text-slate-400">Edição de Motos 0 KM, Valores Faturados e Controle de Pedidos</p>
+        </div>
+      </div>
+
+      <!-- Abas de Navegação Admin -->
+      <div class="flex items-center gap-2">
+        <button id="adminTabMotos" class="admin-tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white/20 text-white">
+          <i data-lucide="bike" class="w-3.5 h-3.5 inline mr-1"></i> Modelos de Motos (<span id="adminTotalMotosBadge">0</span>)
+        </button>
+        <button id="adminTabPedidos" class="admin-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
+          <i data-lucide="clipboard-list" class="w-3.5 h-3.5 inline mr-1"></i> Pedidos (<span id="adminTotalPedidosBadge">0</span>)
+        </button>
+        <button id="adminTabConfig" class="admin-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
+          <i data-lucide="sliders" class="w-3.5 h-3.5 inline mr-1"></i> Ajustes & Backup
+        </button>
+        <button id="btnCloseAdminPanel" class="ml-4 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition">
+          Sair do Painel
+        </button>
+      </div>
+    </header>
+
+    <!-- CONTEÚDO PRINCIPAL DO PAINEL ADMIN -->
+    <main class="max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex-1">
+      
+      <!-- ================= ABA 1: GERENCIAMENTO DE MOTOS ================= -->
+      <div id="adminSectionMotos" class="space-y-6">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Estoque de Motos 0 KM</h3>
+            <p class="text-xs text-slate-500">Cadastre novos modelos, edite até 6 fotos, altere preços para faturar e faturados.</p>
+          </div>
+          <button id="btnAdminAddMoto" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-sm transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>CADASTRAR NOVA MOTOCICLETA</span>
+          </button>
+        </div>
+
+        <!-- Tabela / Lista de Modelos Cadastrados -->
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase font-bold tracking-wider">
+                <tr>
+                  <th class="py-3.5 px-4">Moto / Fotos</th>
+                  <th class="py-3.5 px-4">Ano & Cilindrada</th>
+                  <th class="py-3.5 px-4">Preço P/ Faturar</th>
+                  <th class="py-3.5 px-4">Preço Faturado</th>
+                  <th class="py-3.5 px-4">Status / Destaque</th>
+                  <th class="py-3.5 px-4 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="adminMotosTableBody" class="divide-y divide-slate-100">
+                <!-- Inserido dinamicamente -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= ABA 2: PEDIDOS RECEBIDOS ================= -->
+      <div id="adminSectionPedidos" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Pedidos de Compra B2B</h3>
+            <p class="text-xs text-slate-500">Acompanhe as solicitações dos revendedores e altere os status comerciais.</p>
+          </div>
+          
+          <!-- Filtro de Status de Pedido -->
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-slate-500 font-medium">Filtrar por Status:</span>
+            <select id="adminFilterStatusPedido" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700">
+              <option value="todos">Todos os Pedidos</option>
+              <option value="Recebido">Recebido</option>
+              <option value="Em análise">Em análise</option>
+              <option value="Aprovado">Aprovado</option>
+              <option value="Separando pedido">Separando pedido</option>
+              <option value="Faturado">Faturado</option>
+              <option value="Enviado">Enviado</option>
+              <option value="Cancelado">Cancelado</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="adminPedidosContainer" class="space-y-4">
+          <!-- Lista de Pedidos gerada dinamicamente -->
+        </div>
+      </div>
+
+      <!-- ================= ABA 3: CONFIGURAÇÕES & BACKUP ================= -->
+      <div id="adminSectionConfig" class="hidden space-y-6">
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-6">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Ajustes Comerciais & Integração</h3>
+            <p class="text-xs text-slate-500">Configure o número de WhatsApp comercial que receberá os pedidos dos lojistas.</p>
+          </div>
+
+          <form id="formAdminConfig" class="space-y-4 max-w-lg">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">WhatsApp Comercial (com DDD e DDI 55)</label>
+              <input type="text" id="configWhatsAppInput" placeholder="5598988888888" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+              <span class="text-[11px] text-slate-400">Exemplo: 5598988888888 (sem traços ou parênteses)</span>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nome da Distribuidora / Catálogo</label>
+              <input type="text" id="configCatalogTitleInput" placeholder="REI DAS MOTOS 0KM" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Alterar Senha do Admin</label>
+              <input type="text" id="configNewPasswordInput" placeholder="Nova senha (deixe em branco para manter a atual)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+            </div>
+
+            <!-- INTEGRAÇÃO COM SUPABASE -->
+            <div class="pt-3 border-t border-slate-200 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <i data-lucide="database" class="w-3.5 h-3.5 text-emerald-600"></i>
+                    Conexão Supabase Cloud (Banco de Dados em Nuvem)
+                  </h4>
+                  <p class="text-[11px] text-slate-500">Cole as credenciais do seu projeto Supabase para sincronização em nuvem.</p>
+                </div>
+                <span id="supabaseStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                  Modo Local Ativo
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Supabase Project URL</label>
+                  <input type="text" id="configSupabaseUrlInput" placeholder="https://xyzcompany.supabase.co" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Supabase Anon Public Key</label>
+                  <input type="text" id="configSupabaseKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono">
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition flex items-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>Salvar Configurações</span>
+            </button>
+          </form>
+
+          <hr class="border-slate-200">
+
+          <!-- Backup / Reset de Dados -->
+          <div class="space-y-3">
+            <h4 class="text-sm font-bold text-slate-900">Backup e Restauração de Dados</h4>
+            <p class="text-xs text-slate-500">Você pode exportar o catálogo e pedidos como arquivo JSON ou restaurar os dados de fábrica.</p>
+            <div class="flex flex-wrap gap-3">
+              <button id="btnExportJSON" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl flex items-center gap-1.5 transition">
+                <i data-lucide="download" class="w-4 h-4"></i> Exportar Dados (Backup JSON)
+              </button>
+              <label class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer transition">
+                <i data-lucide="upload" class="w-4 h-4"></i> Importar Dados JSON
+                <input type="file" id="inputImportJSON" accept=".json" class="hidden">
+              </label>
+              <button id="btnResetDefaultCatalog" class="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs rounded-xl flex items-center gap-1.5 transition">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i> Restaurar Modelos Padrão (Fábrica)
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL DE CADASTRO / EDIÇÃO DE MOTO (ATÉ 6 FOTOS & VALORES EDITÁVEIS) -->
+  <!-- ========================================================================= -->
+  <div id="modalEditMoto" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col border border-slate-100 animate-fadeIn">
+      
+      <!-- Cabeçalho Modal Edição -->
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Gestão de Produto</span>
+          <h2 id="modalEditMotoTitle" class="text-lg font-bold text-slate-900">Cadastrar / Editar Motocicleta 0 KM</h2>
+        </div>
+        <button id="btnCloseEditMoto" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Formulário de Edição da Moto -->
+      <form id="formEditMoto" class="p-6 space-y-5 overflow-y-auto">
+        <input type="hidden" id="editMotoId">
+
+        <!-- DADOS BÁSICOS -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nome do Modelo *</label>
+            <input type="text" id="editMotoNome" required placeholder="Ex: CG 160 Titan" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Marca *</label>
+            <input type="text" id="editMotoMarca" required placeholder="Ex: Honda, Yamaha" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Ano / Modelo *</label>
+            <input type="text" id="editMotoAno" required placeholder="2025/2025" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Cilindrada (cc) *</label>
+            <input type="text" id="editMotoCilindrada" required placeholder="162.7 cc" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Disponibilidade *</label>
+            <select id="editMotoDisponibilidade" required class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+              <option value="Pronta Entrega">Pronta Entrega</option>
+              <option value="Poucas Unidades">Poucas Unidades</option>
+              <option value="Sob Encomenda">Sob Encomenda</option>
+              <option value="Esgotado">Esgotado</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- SEÇÃO DE VALORES EDITÁVEIS EM DUAS PARTES (PREÇO PARA FATURAR E PREÇO FATURADO) -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="dollar-sign" class="w-3.5 h-3.5 text-red-600"></i>
+              Valores Editáveis (Duas Partes de Preço)
+            </h4>
+            <span class="text-[11px] text-slate-500">Preencha os valores unitários</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- 1. Preço Para Faturar -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">1. Preço para Faturar (R$) *</label>
+              <input type="number" step="0.01" id="editMotoPrecoParaFaturar" required placeholder="Ex: 17200.00" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-mono focus:outline-none focus:border-red-500">
+              <span class="text-[11px] text-slate-400">Custo base da distribuidora</span>
+            </div>
+
+            <!-- 2. Preço Faturado -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">2. Preço Faturado ao Lojista (R$) *</label>
+              <input type="number" step="0.01" id="editMotoPrecoFaturado" required placeholder="Ex: 19800.00" class="w-full px-3 py-2 bg-white border border-red-200 rounded-xl text-xs sm:text-sm font-mono font-bold text-red-600 focus:outline-none focus:border-red-500">
+              <span class="text-[11px] text-slate-400">Preço de atacado exibido para o lojista</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-4 pt-2">
+            <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+              <input type="checkbox" id="editMotoDestaque" class="rounded text-red-600 focus:ring-red-500 w-4 h-4">
+              <span>Destacar este modelo no catálogo (Condição Especial)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- SEÇÃO DE FOTOS (ATÉ 6 FOTOS) -->
+        <div class="space-y-3">
+          <div class="flex justify-between items-center">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="images" class="w-3.5 h-3.5 text-red-600"></i>
+              Galeria de Fotos (Até 6 Imagens)
+            </h4>
+            <span class="text-[11px] text-slate-500">Cole URLs ou faça upload direto</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3" id="photoInputsGrid">
+            <!-- 6 slots de fotos com preview e upload de arquivo -->
+          </div>
+        </div>
+
+        <!-- ESPECIFICAÇÕES TÉCNICAS E CORES -->
+        <div class="space-y-3">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Cores Disponíveis e Especificações</h4>
+          
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Cores (separadas por vírgula)</label>
+            <input type="text" id="editMotoCores" placeholder="Ex: Vermelho Perolizado, Preto Fosco, Azul Metálico" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tipo de Motor</label>
+              <input type="text" id="editSpecMotor" placeholder="Ex: OHC, Monocilíndrico 4T" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Potência Máxima</label>
+              <input type="text" id="editSpecPotencia" placeholder="Ex: 14,9 cv a 8.000 rpm" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Transmissão</label>
+              <input type="text" id="editSpecTransmissao" placeholder="Ex: 5 velocidades" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sistema de Partida</label>
+              <input type="text" id="editSpecPartida" placeholder="Ex: Elétrica" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Capacidade Tanque</label>
+              <input type="text" id="editSpecTanque" placeholder="Ex: 16,1 litros" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sistema de Freios</label>
+              <input type="text" id="editSpecFreios" placeholder="Ex: CBS / Disco Dianteiro" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200 flex justify-end gap-3">
+          <button type="button" id="btnCancelEditMoto" class="px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold">
+            Cancelar
+          </button>
+          <button type="submit" class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition">
+            Salvar Motocicleta
+          </button>
+        </div>
+
+      </form>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- RODAPÉ LIMPO E MINIMALISTA -->
+  <!-- ========================================================================= -->
+  <footer class="bg-white border-t border-slate-200 mt-auto py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-slate-900 tracking-tight">REI DAS MOTOS 0KM</span>
+          <span>•</span>
+          <span>Catálogo Atacado B2B • Somente para Lojistas</span>
+        </div>
+        <div class="flex items-center gap-4">
+          <button id="btnFooterAdmin" class="text-slate-600 hover:text-red-600 font-medium transition flex items-center gap-1">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i> Acesso Restrito Lojista
+          </button>
+          <span>•</span>
+          <span>© 2025 Todos os direitos reservados</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- NOTIFICAÇÃO TOAST FLUTUANTE -->
+  <div id="toastNotification" class="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-xs font-medium translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <i id="toastIcon" data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
+    <span id="toastMessage">Item adicionado ao pedido!</span>
+  </div>
+
+  <!-- SCRIPTS DA APLICAÇÃO -->
+  <script src="supabase.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
