@@ -24,7 +24,7 @@ const SupabaseDB = {
           badge.className = "text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200";
         }
         console.log("Supabase inicializado com sucesso.");
-        // Testar busca em segundo plano
+        // Testar busca e sincronização em segundo plano
         this.syncOnStartup();
         return true;
       } catch (e) {
@@ -49,8 +49,15 @@ const SupabaseDB = {
     return !!this.client;
   },
 
-  // Sincronização inicial na abertura do app
+  // Sincronização geral na inicialização
   async syncOnStartup() {
+    if (!this.isReady()) return;
+    await this.syncMotos();
+    await this.syncOrders();
+  },
+
+  // Sincronização das Motocicletas
+  async syncMotos() {
     if (!this.isReady()) return;
     try {
       const { data, error } = await this.client
@@ -58,12 +65,17 @@ const SupabaseDB = {
         .select("*")
         .order("created_at", { ascending: false });
 
-      if (!error && data && data.length > 0) {
-        // Mapeia colunas do Supabase para formato interno se necessário
+      if (error) {
+        console.warn("Erro ao buscar motos do Supabase:", error);
+        return;
+      }
+
+      if (data && data.length > 0) {
         const cloudMotos = data.map(m => ({
           id: m.id,
           nome: m.nome,
           marca: m.marca || "Honda",
+          categoria: m.categoria || "0KM",
           ano: m.ano || "2025/2025",
           cilindrada: m.cilindrada || "",
           precoParaFaturar: Number(m.preco_para_faturar) || 0,
@@ -77,11 +89,86 @@ const SupabaseDB = {
 
         state.motos = cloudMotos;
         Storage.saveMotos(cloudMotos);
-        renderCatalog();
+        if (typeof renderCatalog === "function") renderCatalog();
+        if (typeof renderAdminMotosTable === "function") renderAdminMotosTable();
         console.log(`Sincronizados ${cloudMotos.length} modelos do Supabase.`);
+      } else if ((!data || data.length === 0) && state.motos && state.motos.length > 0) {
+        // Se a tabela do Supabase estiver vazia, popula automaticamente com as motos padrão locais
+        console.log("Supabase sem modelos cadastrados. Enviando catálogo padrão para a nuvem...");
+        for (const moto of state.motos) {
+          await this.saveMoto(moto);
+        }
       }
     } catch (err) {
       console.warn("Não foi possível sincronizar modelos com Supabase:", err);
+    }
+  },
+
+  // Sincronização dos Pedidos
+  async syncOrders() {
+    if (!this.isReady()) return;
+    try {
+      const { data, error } = await this.client
+        .from("pedidos")
+        .select(`
+          id,
+          codigo_pedido,
+          status,
+          loja_nome,
+          responsavel_nome,
+          cnpj,
+          telefone_whatsapp,
+          cidade,
+          uf,
+          observacoes,
+          total_unidades,
+          total_valor,
+          created_at,
+          itens_pedido (*)
+        `)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.warn("Erro ao buscar pedidos do Supabase:", error);
+        return;
+      }
+
+      if (data && data.length > 0) {
+        const cloudOrders = data.map(p => ({
+          id: p.codigo_pedido,
+          db_id: p.id,
+          data: p.created_at,
+          status: p.status || "Recebido",
+          lojista: {
+            nome: p.loja_nome,
+            responsavel: p.responsavel_nome,
+            cnpj: p.cnpj,
+            telefone: p.telefone_whatsapp,
+            cidade: p.cidade,
+            uf: p.uf,
+            observacoes: p.observacoes || ""
+          },
+          itens: (p.itens_pedido || []).map(it => ({
+            nome: it.nome_modelo,
+            cor: it.cor_escolhida,
+            ano: it.ano_modelo,
+            quantidade: it.quantidade,
+            precoUnitario: Number(it.preco_unitario),
+            precoParaFaturar: it.preco_para_faturar_unitario ? Number(it.preco_para_faturar_unitario) : null,
+            subtotal: Number(it.subtotal),
+            foto: it.foto_referencia
+          })),
+          totalUnits: p.total_unidades,
+          totalValor: Number(p.total_valor)
+        }));
+
+        state.orders = cloudOrders;
+        Storage.saveOrders(cloudOrders);
+        if (typeof renderAdminPedidos === "function") renderAdminPedidos();
+        console.log(`Sincronizados ${cloudOrders.length} pedidos do Supabase.`);
+      }
+    } catch (err) {
+      console.warn("Não foi possível sincronizar pedidos do Supabase:", err);
     }
   },
 
@@ -93,6 +180,7 @@ const SupabaseDB = {
         id: moto.id,
         nome: moto.nome,
         marca: moto.marca,
+        categoria: moto.categoria || "0KM",
         ano: moto.ano,
         cilindrada: moto.cilindrada,
         preco_para_faturar: moto.precoParaFaturar,
@@ -130,6 +218,7 @@ const SupabaseDB = {
         .from("motocicletas")
         .delete()
         .eq("id", motoId);
+      console.log(`Moto ${motoId} excluída do Supabase.`);
     } catch (e) {
       console.warn("Erro ao deletar moto no Supabase:", e);
     }

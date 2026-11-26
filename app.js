@@ -259,6 +259,12 @@ const DEFAULT_MOTOS = [
   }
 ];
 
+// Configuração padrão de fallback para o Supabase (pode ser preenchida aqui ou no Painel Admin)
+const DEFAULT_SUPABASE_CONFIG = {
+  url: "https://uaesmywrefkqlqdnubvl.supabase.co",
+  key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhZXNteXdyZWZrcWxxZG51YnZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDQ0NzQsImV4cCI6MjExMTE4MDQ3NH0.GGhlRwGNCUBbdDLKu6geAHteq-Zwi7lxmBelrnasWq0"
+};
+
 // ============================================================================
 // GERENCIADOR DE ESTADO LOCAL (LOCALSTORAGE)
 // ============================================================================
@@ -294,12 +300,16 @@ const Storage = {
   },
   getConfig() {
     const data = localStorage.getItem("b2b_catalogo_config");
-    return data ? JSON.parse(data) : {
-      whatsappNumber: "5598988888888",
-      catalogTitle: "REI DAS MOTOS 0KM",
-      adminPin: "admin123",
-      supabaseUrl: "",
-      supabaseKey: ""
+    let parsed = {};
+    if (data) {
+      try { parsed = JSON.parse(data); } catch (e) { parsed = {}; }
+    }
+    return {
+      whatsappNumber: parsed.whatsappNumber || "5598988888888",
+      catalogTitle: parsed.catalogTitle || "REI DAS MOTOS 0KM",
+      adminPin: parsed.adminPin || "admin123",
+      supabaseUrl: parsed.supabaseUrl || DEFAULT_SUPABASE_CONFIG.url || "",
+      supabaseKey: parsed.supabaseKey || DEFAULT_SUPABASE_CONFIG.key || ""
     };
   },
   saveConfig(config) {
