@@ -33,12 +33,30 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
     
     -- Dados cadastrais do Lojista
     loja_nome VARCHAR(200) NOT NULL,
-    responsavel_nome VARCHAR(150) NOT NULL,
-    cnpj VARCHAR(20) NOT NULL,
-    telefone_whatsapp VARCHAR(30) NOT NULL,
-    cidade VARCHAR(100) NOT NULL,
-    uf VARCHAR(2) NOT NULL,
+    responsavel_nome VARCHAR(150) DEFAULT '',
+    cnpj VARCHAR(20) DEFAULT '',
+    telefone_whatsapp VARCHAR(30) DEFAULT '',
+    cidade VARCHAR(100) DEFAULT '',
+    uf VARCHAR(2) DEFAULT '',
     observacoes TEXT,
+
+    -- Data do pedido e Forma de Pagamento
+    data_pedido DATE DEFAULT CURRENT_DATE,
+    pagamento_momento VARCHAR(40) NOT NULL DEFAULT 'Na entrega',          -- 'Adiantado' | 'Na entrega'
+    pagamento_faturamento VARCHAR(40) NOT NULL DEFAULT 'Pra faturar',   -- 'Pra faturar' | 'Depois de faturado'
+    pagamento_status VARCHAR(40) NOT NULL DEFAULT 'Pendente',           -- 'Finalizado' | 'Pendente'
+
+    -- Controle de Entregas (Chassi, Placa, Loja de Compra, Datas e Status do Dia)
+    entrega_status VARCHAR(40) NOT NULL DEFAULT 'Aguardando entrega',   -- 'Aguardando entrega' | 'Entregue' | 'Comprou mais no dia'
+    loja_origem VARCHAR(200) DEFAULT '',
+    data_recebimento DATE,
+    data_entrega_prevista DATE,
+    data_entregue DATE,
+    chassi_ultimos5 VARCHAR(120) DEFAULT '',
+    placa_moto VARCHAR(120) DEFAULT '',
+    unidades_entregas JSONB DEFAULT '[]'::JSONB,
+    itens_extras_dia JSONB DEFAULT '[]'::JSONB,
+    entrega_observacoes TEXT DEFAULT '',
 
     total_unidades INTEGER NOT NULL DEFAULT 0,
     total_valor NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
@@ -68,12 +86,16 @@ CREATE INDEX IF NOT EXISTS idx_motocicletas_categoria ON public.motocicletas(cat
 CREATE INDEX IF NOT EXISTS idx_motocicletas_disponibilidade ON public.motocicletas(disponibilidade);
 CREATE INDEX IF NOT EXISTS idx_pedidos_status ON public.pedidos(status);
 CREATE INDEX IF NOT EXISTS idx_pedidos_codigo ON public.pedidos(codigo_pedido);
+CREATE INDEX IF NOT EXISTS idx_pedidos_data_pedido ON public.pedidos(data_pedido);
+CREATE INDEX IF NOT EXISTS idx_pedidos_entrega_status ON public.pedidos(entrega_status);
+CREATE INDEX IF NOT EXISTS idx_pedidos_pagamento_status ON public.pedidos(pagamento_status);
+CREATE INDEX IF NOT EXISTS idx_pedidos_loja_nome ON public.pedidos(loja_nome);
 CREATE INDEX IF NOT EXISTS idx_itens_pedido_id ON public.itens_pedido(pedido_id);
 
 -- Configuração de Storage do Supabase (Bucket de Imagens de Motos)
 INSERT INTO storage.buckets (id, name, public) 
 VALUES ('motos-imagens', 'motos-imagens', true)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
 
 -- Row Level Security (RLS)
 ALTER TABLE public.motocicletas ENABLE ROW LEVEL SECURITY;
@@ -113,6 +135,7 @@ WITH CHECK (true);
 DROP POLICY IF EXISTS "Visualização pública de imagens" ON storage.objects;
 DROP POLICY IF EXISTS "Upload autenticado de fotos" ON storage.objects;
 DROP POLICY IF EXISTS "Upload fotos motos" ON storage.objects;
+DROP POLICY IF EXISTS "Update fotos motos" ON storage.objects;
 
 CREATE POLICY "Visualização pública de imagens"
 ON storage.objects FOR SELECT

@@ -7,6 +7,11 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+body {
+  overflow-x: hidden;
 }
 
 /* Custom Scrollbars */
@@ -89,32 +94,34 @@ html {
 }
 
 /* ==========================================================================
-   ESTILOS DE IMPRESSÃO (PEDIDO / PROPOSTA COMERCIAL A4)
+   ESTILOS DE IMPRESSÃO (PEDIDO / PROPOSTA COMERCIAL A4 & RELATÓRIOS)
    ========================================================================== */
 @media print {
   body {
     background-color: #ffffff !important;
     color: #000000 !important;
+    overflow: visible !important;
   }
 
-  /* Oculta elementos desnecessários na impressão */
-  header,
-  footer,
-  section,
-  main,
-  #modalDetalhes,
-  #cartDrawer,
-  #modalCheckout,
-  #modalAdminAuth,
-  #adminPanelDrawer,
-  #modalEditMoto,
-  #toastNotification,
+  /* Modo padrão: impressão do modal de sucesso do pedido */
+  body:not(.printing-report) header,
+  body:not(.printing-report) footer,
+  body:not(.printing-report) section,
+  body:not(.printing-report) main,
+  body:not(.printing-report) #modalDetalhes,
+  body:not(.printing-report) #cartDrawer,
+  body:not(.printing-report) #modalCheckout,
+  body:not(.printing-report) #modalAdminAuth,
+  body:not(.printing-report) #adminPanelDrawer,
+  body:not(.printing-report) #modalEditMoto,
+  body:not(.printing-report) #modalAdminOrder,
+  body:not(.printing-report) #modalAdminEntrega,
+  body:not(.printing-report) #toastNotification,
   .no-print {
     display: none !important;
   }
 
-  /* Exibe o modal de sucesso ou área de impressão com formatação oficial */
-  #modalOrderSuccess {
+  body:not(.printing-report) #modalOrderSuccess {
     position: static !important;
     display: block !important;
     background: transparent !important;
@@ -123,7 +130,7 @@ html {
     max-width: 100% !important;
   }
 
-  #modalOrderSuccess > div {
+  body:not(.printing-report) #modalOrderSuccess > div {
     max-width: 100% !important;
     box-shadow: none !important;
     border: none !important;
@@ -134,5 +141,34 @@ html {
   #btnSuccessPrint,
   #btnSuccessClose {
     display: none !important;
+  }
+
+  /* Modo relatório administrativo */
+  body.printing-report > *:not(#adminPanelDrawer) {
+    display: none !important;
+  }
+
+  body.printing-report #adminPanelDrawer {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.printing-report #adminPanelDrawer > header,
+  body.printing-report #adminSectionMotos,
+  body.printing-report #adminSectionPedidos,
+  body.printing-report #adminSectionEntregas,
+  body.printing-report #adminSectionConfig {
+    display: none !important;
+  }
+
+  body.printing-report #adminSectionRelatorios {
+    display: block !important;
+  }
+
+  body.printing-report #adminPanelDrawer > main {
+    max-width: 100% !important;
+    padding: 0 !important;
   }
 }

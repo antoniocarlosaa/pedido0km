@@ -121,6 +121,20 @@ const SupabaseDB = {
           cidade,
           uf,
           observacoes,
+          data_pedido,
+          pagamento_momento,
+          pagamento_faturamento,
+          pagamento_status,
+          entrega_status,
+          loja_origem,
+          data_recebimento,
+          data_entrega_prevista,
+          data_entregue,
+          chassi_ultimos5,
+          placa_moto,
+          unidades_entregas,
+          itens_extras_dia,
+          entrega_observacoes,
           total_unidades,
           total_valor,
           created_at,
@@ -133,22 +147,41 @@ const SupabaseDB = {
         return;
       }
 
-      if (data && data.length > 0) {
+      if (data) {
         const cloudOrders = data.map(p => ({
           id: p.codigo_pedido,
           db_id: p.id,
           data: p.created_at,
+          dataPedido: p.data_pedido || (p.created_at ? p.created_at.slice(0, 10) : ""),
           status: p.status || "Recebido",
           lojista: {
-            nome: p.loja_nome,
-            responsavel: p.responsavel_nome,
-            cnpj: p.cnpj,
-            telefone: p.telefone_whatsapp,
-            cidade: p.cidade,
-            uf: p.uf,
+            nome: p.loja_nome || "",
+            responsavel: p.responsavel_nome || "",
+            cnpj: p.cnpj || "",
+            telefone: p.telefone_whatsapp || "",
+            cidade: p.cidade || "",
+            uf: p.uf || "",
             observacoes: p.observacoes || ""
           },
+          pagamento: {
+            momento: p.pagamento_momento || "Na entrega",
+            faturamento: p.pagamento_faturamento || "Pra faturar",
+            status: p.pagamento_status || "Pendente"
+          },
+          entrega: {
+            status: p.entrega_status || "Aguardando entrega",
+            lojaOrigem: p.loja_origem || "",
+            dataRecebimento: p.data_recebimento || "",
+            dataEntregaPrevista: p.data_entrega_prevista || "",
+            dataEntregue: p.data_entregue || "",
+            chassiUltimos5: p.chassi_ultimos5 || "",
+            placa: p.placa_moto || "",
+            unidades: Array.isArray(p.unidades_entregas) ? p.unidades_entregas : [],
+            extrasDia: Array.isArray(p.itens_extras_dia) ? p.itens_extras_dia : [],
+            observacoes: p.entrega_observacoes || ""
+          },
           itens: (p.itens_pedido || []).map(it => ({
+            id: it.motocicleta_id || "",
             nome: it.nome_modelo,
             cor: it.cor_escolhida,
             ano: it.ano_modelo,
@@ -162,10 +195,14 @@ const SupabaseDB = {
           totalValor: Number(p.total_valor)
         }));
 
-        state.orders = cloudOrders;
-        Storage.saveOrders(cloudOrders);
-        if (typeof renderAdminPedidos === "function") renderAdminPedidos();
-        console.log(`Sincronizados ${cloudOrders.length} pedidos do Supabase.`);
+        if (cloudOrders.length > 0 || state.orders.length === 0) {
+          state.orders = cloudOrders;
+          Storage.saveOrders(cloudOrders);
+          if (typeof renderAdminPedidos === "function") renderAdminPedidos();
+          if (typeof renderAdminEntregas === "function") renderAdminEntregas();
+          if (typeof renderAdminRelatorios === "function") renderAdminRelatorios();
+          console.log(`Sincronizados ${cloudOrders.length} pedidos do Supabase.`);
+        }
       }
     } catch (err) {
       console.warn("Não foi possível sincronizar pedidos do Supabase:", err);
@@ -224,23 +261,90 @@ const SupabaseDB = {
     }
   },
 
+  async uploadMotoPhotos(moto) {
+    if (!this.isReady()) return moto.photos || [];
+
+    const bucket = this.client.storage.from("motos-imagens");
+    const uploadedPhotos = [];
+    for (let index = 0; index < (moto.photos || []).length; index++) {
+      const photo = moto.photos[index];
+      if (typeof photo !== "string" || !photo.startsWith("data:image/")) {
+        uploadedPhotos.push(photo);
+        continue;
+      }
+
+      const response = await fetch(photo);
+      const imageBlob = await response.blob();
+      const extension = (imageBlob.type.split("/")[1] || "jpeg").replace("jpeg", "jpg");
+      const path = `${moto.id}/foto-${index}.${extension}`;
+      const { error } = await bucket.upload(path, imageBlob, {
+        contentType: imageBlob.type || "image/jpeg",
+        upsert: true
+      });
+      if (error) throw error;
+
+      const { data } = bucket.getPublicUrl(path);
+      uploadedPhotos.push(data.publicUrl);
+    }
+    return uploadedPhotos;
+  },
+
+  // Monta payload do pedido para o Supabase
+  _buildOrderPayload(order) {
+    const pag = order.pagamento || {};
+    const ent = order.entrega || {};
+    return {
+      codigo_pedido: order.id,
+      status: order.status || "Recebido",
+      loja_nome: order.lojista?.nome || "",
+      responsavel_nome: order.lojista?.responsavel || "",
+      cnpj: order.lojista?.cnpj || "",
+      telefone_whatsapp: order.lojista?.telefone || "",
+      cidade: order.lojista?.cidade || "",
+      uf: order.lojista?.uf || "",
+      observacoes: order.lojista?.observacoes || "",
+      data_pedido: order.dataPedido || (order.data ? order.data.slice(0, 10) : new Date().toISOString().slice(0, 10)),
+      pagamento_momento: pag.momento || "Na entrega",
+      pagamento_faturamento: pag.faturamento || "Pra faturar",
+      pagamento_status: pag.status || "Pendente",
+      entrega_status: ent.status || "Aguardando entrega",
+      loja_origem: ent.lojaOrigem || "",
+      data_recebimento: ent.dataRecebimento || null,
+      data_entrega_prevista: ent.dataEntregaPrevista || null,
+      data_entregue: ent.dataEntregue || null,
+      chassi_ultimos5: ent.chassiUltimos5 || "",
+      placa_moto: ent.placa || "",
+      unidades_entregas: Array.isArray(ent.unidades) ? ent.unidades : [],
+      itens_extras_dia: Array.isArray(ent.extrasDia) ? ent.extrasDia : [],
+      entrega_observacoes: ent.observacoes || "",
+      total_unidades: order.totalUnits || 0,
+      total_valor: order.totalValor || 0,
+      updated_at: new Date().toISOString()
+    };
+  },
+
+  _buildItemsPayload(pedidoUuid, itens) {
+    const knownMotoIds = new Set((typeof state !== "undefined" && Array.isArray(state.motos)) ? state.motos.map(m => m.id) : []);
+    return (itens || []).map(it => ({
+      pedido_id: pedidoUuid,
+      motocicleta_id: (it.id && knownMotoIds.has(it.id)) ? it.id : null,
+      nome_modelo: it.nome,
+      cor_escolhida: it.cor || "Padrão",
+      ano_modelo: it.ano || "2025",
+      quantidade: it.quantidade,
+      preco_unitario: it.precoUnitario || 0,
+      preco_para_faturar_unitario: it.precoParaFaturar || null,
+      subtotal: (it.quantidade || 1) * (it.precoUnitario || 0),
+      foto_referencia: it.foto || ""
+    }));
+  },
+
   // Registrar Pedido no Supabase
   async saveOrder(order) {
     if (!this.isReady()) return null;
     try {
-      // 1. Inserir cabeçalho do pedido
       const orderPayload = {
-        codigo_pedido: order.id,
-        status: order.status || "Recebido",
-        loja_nome: order.lojista.nome,
-        responsavel_nome: order.lojista.responsavel,
-        cnpj: order.lojista.cnpj,
-        telefone_whatsapp: order.lojista.telefone,
-        cidade: order.lojista.cidade,
-        uf: order.lojista.uf,
-        observacoes: order.lojista.observacoes || "",
-        total_unidades: order.totalUnits,
-        total_valor: order.totalValor,
+        ...this._buildOrderPayload(order),
         created_at: order.data || new Date().toISOString()
       };
 
@@ -255,24 +359,19 @@ const SupabaseDB = {
       }
 
       const insertedPedidoId = orderData[0]?.id;
+      if (insertedPedidoId) {
+        order.db_id = insertedPedidoId;
+      }
 
       // 2. Inserir itens do pedido
       if (insertedPedidoId && order.itens && order.itens.length > 0) {
-        const itemsPayload = order.itens.map(it => ({
-          pedido_id: insertedPedidoId,
-          nome_modelo: it.nome,
-          cor_escolhida: it.cor || "Padrão",
-          ano_modelo: it.ano || "2025",
-          quantidade: it.quantidade,
-          preco_unitario: it.precoUnitario,
-          preco_para_faturar_unitario: it.precoParaFaturar || null,
-          subtotal: it.quantidade * it.precoUnitario,
-          foto_referencia: it.foto || ""
-        }));
-
-        await this.client
+        const itemsPayload = this._buildItemsPayload(insertedPedidoId, order.itens);
+        const { error: itemsErr } = await this.client
           .from("itens_pedido")
           .insert(itemsPayload);
+        if (itemsErr) {
+          console.error("Erro ao salvar itens do pedido:", itemsErr);
+        }
       }
 
       console.log("Pedido salvo com sucesso no Supabase!");
@@ -280,6 +379,59 @@ const SupabaseDB = {
     } catch (e) {
       console.warn("Erro ao registrar pedido no Supabase:", e);
       return null;
+    }
+  },
+
+  // Atualizar Pedido Completo (Dados, Pagamento, Entrega e Itens) no Supabase
+  async updateOrder(order, replaceItems = false) {
+    if (!this.isReady()) return null;
+    try {
+      const payload = this._buildOrderPayload(order);
+      delete payload.codigo_pedido;
+
+      const { data, error } = await this.client
+        .from("pedidos")
+        .update(payload)
+        .eq("codigo_pedido", order.id)
+        .select();
+
+      if (error) {
+        console.error("Erro ao atualizar pedido no Supabase:", error);
+        return null;
+      }
+
+      const pedidoUuid = order.db_id || data?.[0]?.id;
+      if (replaceItems && pedidoUuid && Array.isArray(order.itens)) {
+        await this.client
+          .from("itens_pedido")
+          .delete()
+          .eq("pedido_id", pedidoUuid);
+
+        if (order.itens.length > 0) {
+          const itemsPayload = this._buildItemsPayload(pedidoUuid, order.itens);
+          await this.client.from("itens_pedido").insert(itemsPayload);
+        }
+      }
+
+      console.log(`Pedido #${order.id} atualizado no Supabase!`);
+      return data;
+    } catch (e) {
+      console.warn("Erro ao atualizar pedido no Supabase:", e);
+      return null;
+    }
+  },
+
+  // Excluir Pedido no Supabase
+  async deleteOrder(codigoPedido) {
+    if (!this.isReady()) return;
+    try {
+      await this.client
+        .from("pedidos")
+        .delete()
+        .eq("codigo_pedido", codigoPedido);
+      console.log(`Pedido #${codigoPedido} excluído do Supabase.`);
+    } catch (e) {
+      console.warn("Erro ao excluir pedido no Supabase:", e);
     }
   },
 

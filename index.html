@@ -80,24 +80,24 @@
   <!-- HEADER PRINCIPAL -->
   <!-- ========================================================================= -->
   <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm transition-all">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
       
       <!-- LOGO & IDENTIDADE -->
-      <a href="#" class="flex items-center gap-3 group focus:outline-none">
-        <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-red-600 to-red-500 flex items-center justify-center text-white shadow-md shadow-red-500/20 group-hover:scale-105 transition-transform">
-          <i data-lucide="bike" class="w-7 h-7"></i>
+      <a href="#" class="flex items-center gap-2.5 sm:gap-3 group focus:outline-none min-w-0">
+        <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-tr from-red-600 to-red-500 flex items-center justify-center text-white shadow-md shadow-red-500/20 group-hover:scale-105 transition-transform shrink-0">
+          <i data-lucide="bike" class="w-5 h-5 sm:w-7 sm:h-7"></i>
         </div>
-        <div>
+        <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-slate-950">REI DAS MOTOS</span>
-            <span class="text-xs font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-red-100 text-red-700">0KM</span>
+            <span class="font-display font-extrabold text-base sm:text-xl md:text-2xl tracking-tight text-slate-950 truncate">REI DAS MOTOS</span>
+            <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-red-100 text-red-700 shrink-0">0KM</span>
           </div>
-          <p class="text-xs text-slate-500 font-medium hidden sm:block">Distribuição & Faturamento Direto • <strong class="text-slate-700">Somente para Lojistas</strong></p>
+          <p class="text-[11px] sm:text-xs text-slate-500 font-medium hidden sm:block truncate">Distribuição & Faturamento Direto • <strong class="text-slate-700">Somente para Lojistas</strong></p>
         </div>
       </a>
 
       <!-- AÇÕES DO HEADER: STATUS / CONTATO / CARRINHO -->
-      <div class="flex items-center gap-2 sm:gap-3">
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
         <!-- BOTÃO WHATSAPP CONTATO -->
         <a id="btnHeaderWhatsApp" href="https://wa.me/5598988888888?text=Olá,%20gostaria%20de%20informações%20sobre%20o%20catálogo%20de%20motos%200km" target="_blank" rel="noopener noreferrer" class="hidden md:inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition border border-slate-200">
           <i data-lucide="message-circle" class="w-4 h-4 text-emerald-600"></i>
@@ -111,10 +111,10 @@
         </button>
 
         <!-- BOTÃO MEU PEDIDO COM CONTADOR -->
-        <button id="btnOpenCart" class="relative flex items-center gap-2.5 px-4 sm:px-5 py-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-semibold rounded-xl shadow-md shadow-red-600/25 transition">
-          <i data-lucide="shopping-bag" class="w-5 h-5"></i>
-          <span class="text-sm tracking-wide hidden xs:inline">MEU PEDIDO</span>
-          <span id="cartCountBadge" class="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 text-xs font-black bg-white text-red-700 rounded-full shadow-sm">
+        <button id="btnOpenCart" class="relative flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-semibold rounded-xl shadow-md shadow-red-600/25 transition">
+          <i data-lucide="shopping-bag" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+          <span class="text-xs sm:text-sm tracking-wide">PEDIDO</span>
+          <span id="cartCountBadge" class="inline-flex items-center justify-center min-w-[20px] sm:min-w-[22px] h-[20px] sm:h-[22px] px-1.5 text-[11px] sm:text-xs font-black bg-white text-red-700 rounded-full shadow-sm">
             0
           </span>
         </button>
@@ -225,12 +225,12 @@
   <!-- ========================================================================= -->
   <!-- MODAL DE DETALHES DA MOTOCICLETA (COM GALERIA DE ATÉ 6 FOTOS) -->
   <!-- ========================================================================= -->
-  <div id="modalDetalhes" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
-    <div class="relative bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col border border-slate-100 animate-fadeIn">
+  <div id="modalDetalhes" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[94vh] sm:max-h-[92vh] flex flex-col border border-slate-100 animate-fadeIn">
       
       <!-- CABEÇALHO DO MODAL -->
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white sticky top-0 z-10">
-        <div class="flex items-center gap-2">
+      <div class="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 bg-white sticky top-0 z-10">
+        <div class="flex items-center gap-2 flex-wrap">
           <span id="modalMarcaBadge" class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-800">HONDA</span>
           <span id="modalDisponibilidadeBadge" class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Pronta Entrega</span>
         </div>
@@ -240,15 +240,15 @@
       </div>
 
       <!-- CORPO DO MODAL (ROLAGEM SUAVE) -->
-      <div class="overflow-y-auto p-6 space-y-6">
+      <div class="overflow-y-auto p-4 sm:p-6 space-y-6">
         
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
           
           <!-- COLUNA ESQUERDA: GALERIA DE ATÉ 6 FOTOS -->
           <div class="lg:col-span-7 flex flex-col gap-3">
             <!-- FOTO PRINCIPAL AMPLIADA -->
             <div class="relative bg-slate-50 border border-slate-200/80 rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center group">
-              <img id="modalMainImage" src="" alt="Foto da Moto" class="w-full h-full object-contain p-4 transition-transform duration-300 group-hover:scale-105">
+              <img id="modalMainImage" src="" alt="Foto da Moto" class="w-full h-full object-contain p-3 sm:p-4 transition-transform duration-300 group-hover:scale-105">
               
               <!-- Badges sobre a foto -->
               <div id="modalPromoTag" class="hidden absolute top-3 left-3 bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-md shadow-md uppercase tracking-wide">
@@ -267,7 +267,7 @@
                 <i data-lucide="image" class="w-3.5 h-3.5"></i>
                 Ângulos e Detalhes da Motocicleta (Clique para ver):
               </p>
-              <div id="modalThumbnailsContainer" class="grid grid-cols-6 gap-2">
+              <div id="modalThumbnailsContainer" class="grid grid-cols-3 sm:grid-cols-6 gap-2">
                 <!-- Inserido dinamicamente (até 6 thumbnails) -->
               </div>
             </div>
@@ -347,13 +347,13 @@
                   <span id="modalEstoqueTexto" class="text-xs text-slate-500">Estoque: Disponível</span>
                 </div>
 
-                <div class="flex items-center gap-3">
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                   <!-- Stepper de Quantidade -->
-                  <div class="flex items-center border border-slate-300 rounded-xl bg-white overflow-hidden shadow-xs">
+                  <div class="flex items-center justify-between sm:justify-start border border-slate-300 rounded-xl bg-white overflow-hidden shadow-xs">
                     <button id="modalBtnMinusQty" class="p-3 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
                       <i data-lucide="minus" class="w-4 h-4"></i>
                     </button>
-                    <input id="modalInputQty" type="number" min="1" value="1" class="w-14 text-center text-sm font-bold text-slate-900 focus:outline-none bg-transparent">
+                    <input id="modalInputQty" type="number" min="1" value="1" class="w-16 text-center text-sm font-bold text-slate-900 focus:outline-none bg-transparent">
                     <button id="modalBtnPlusQty" class="p-3 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
                       <i data-lucide="plus" class="w-4 h-4"></i>
                     </button>
@@ -403,11 +403,11 @@
     <!-- Fundo escuro backdrop -->
     <div id="cartBackdrop" class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"></div>
 
-    <div class="absolute inset-y-0 right-0 max-w-full flex pl-10">
+    <div class="absolute inset-y-0 right-0 max-w-full flex pl-4 sm:pl-10">
       <div class="w-screen max-w-md bg-white shadow-2xl flex flex-col border-l border-slate-200">
         
         <!-- CABEÇALHO DO CARRINHO -->
-        <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-white">
+        <div class="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex items-center justify-between bg-white">
           <div class="flex items-center gap-2.5">
             <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
               <i data-lucide="shopping-bag" class="w-5 h-5"></i>
@@ -551,6 +551,22 @@
             </div>
           </div>
 
+          <!-- Forma de Pagamento Prevista -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Pagamento</label>
+            <select id="lojaPagMomento" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+              <option value="Na entrega">Pagar na hora da entrega</option>
+              <option value="Adiantado">Adiantado</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Faturamento</label>
+            <select id="lojaPagFaturamento" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+              <option value="Pra faturar">Pra faturar</option>
+              <option value="Depois de faturado">Depois de faturado</option>
+            </select>
+          </div>
+
           <!-- Observações do Pedido -->
           <div class="sm:col-span-2">
             <label class="block text-xs font-bold text-slate-700 mb-1">Observações do Pedido (Opcional)</label>
@@ -665,52 +681,68 @@
   <!-- Painel Administrativo Completo (Fullscreen Overlay) -->
   <div id="adminPanelDrawer" class="fixed inset-0 z-50 bg-slate-100 hidden flex-col overflow-y-auto">
     <!-- Barra superior do Admin -->
-    <header class="bg-slate-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20 shadow-md">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center text-white font-black">
-          <i data-lucide="settings" class="w-5 h-5"></i>
+    <header class="bg-slate-900 text-white px-4 sm:px-6 py-3 sm:py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sticky top-0 z-20 shadow-md">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-red-600 flex items-center justify-center text-white font-black shrink-0">
+            <i data-lucide="settings" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h2 class="text-sm sm:text-base font-bold truncate">Painel de Gestão Comercial & Catálogo</h2>
+            <p class="text-[11px] sm:text-xs text-slate-400 truncate">Motos 0 KM, Pedidos, Entregas e Relatórios</p>
+          </div>
         </div>
-        <div>
-          <h2 class="text-base font-bold">Painel de Gestão Comercial & Catálogo</h2>
-          <p class="text-xs text-slate-400">Edição de Motos 0 KM, Valores Faturados e Controle de Pedidos</p>
-        </div>
+        <button id="btnCloseAdminPanelMobile" class="lg:hidden px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition shrink-0">
+          Sair
+        </button>
       </div>
 
-      <!-- Abas de Navegação Admin -->
-      <div class="flex items-center gap-2">
-        <button id="adminTabMotos" class="admin-tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white/20 text-white">
-          <i data-lucide="bike" class="w-3.5 h-3.5 inline mr-1"></i> Modelos de Motos (<span id="adminTotalMotosBadge">0</span>)
+      <!-- Abas de Navegação Admin (Responsivo com rolagem horizontal no celular/tablet) -->
+      <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none pb-1 lg:pb-0">
+        <button id="adminTabMotos" class="admin-tab-btn active shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold bg-white/20 text-white">
+          <i data-lucide="bike" class="w-3.5 h-3.5 inline mr-1"></i> Motos (<span id="adminTotalMotosBadge">0</span>)
         </button>
-        <button id="adminTabPedidos" class="admin-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
+        <button id="adminTabPedidos" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
           <i data-lucide="clipboard-list" class="w-3.5 h-3.5 inline mr-1"></i> Pedidos (<span id="adminTotalPedidosBadge">0</span>)
         </button>
-        <button id="adminTabConfig" class="admin-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
-          <i data-lucide="sliders" class="w-3.5 h-3.5 inline mr-1"></i> Ajustes & Backup
+        <button id="adminTabEntregas" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
+          <i data-lucide="truck" class="w-3.5 h-3.5 inline mr-1"></i> Entregas (<span id="adminTotalEntregasBadge">0</span>)
         </button>
-        <button id="btnCloseAdminPanel" class="ml-4 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition">
+        <button id="adminTabRelatorios" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
+          <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 inline mr-1"></i> Relatórios
+        </button>
+        <button id="adminTabConfig" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
+          <i data-lucide="sliders" class="w-3.5 h-3.5 inline mr-1"></i> Ajustes
+        </button>
+        <button id="btnCloseAdminPanel" class="hidden lg:inline-flex ml-2 shrink-0 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition">
           Sair do Painel
         </button>
       </div>
     </header>
 
     <!-- CONTEÚDO PRINCIPAL DO PAINEL ADMIN -->
-    <main class="max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex-1">
+    <main class="max-w-7xl w-full mx-auto p-3 sm:p-6 lg:p-8 flex-1">
       
       <!-- ================= ABA 1: GERENCIAMENTO DE MOTOS ================= -->
-      <div id="adminSectionMotos" class="space-y-6">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200">
+      <div id="adminSectionMotos" class="space-y-4 sm:space-y-6">
+        <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
           <div>
-            <h3 class="text-lg font-bold text-slate-900">Estoque de Motos 0 KM</h3>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Estoque de Motos 0 KM</h3>
             <p class="text-xs text-slate-500">Cadastre novos modelos, edite até 6 fotos, altere preços para faturar e faturados.</p>
           </div>
-          <button id="btnAdminAddMoto" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-sm transition">
+          <button id="btnAdminAddMoto" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>CADASTRAR NOVA MOTOCICLETA</span>
           </button>
         </div>
 
-        <!-- Tabela / Lista de Modelos Cadastrados -->
-        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+        <!-- Cards Mobile (< md) -->
+        <div id="adminMotosCardsMobile" class="md:hidden space-y-3">
+          <!-- Inserido dinamicamente -->
+        </div>
+
+        <!-- Tabela Desktop/Tablet (>= md) -->
+        <div class="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase font-bold tracking-wider">
@@ -731,19 +763,28 @@
         </div>
       </div>
 
-      <!-- ================= ABA 2: PEDIDOS RECEBIDOS ================= -->
-      <div id="adminSectionPedidos" class="hidden space-y-6">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200">
-          <div>
-            <h3 class="text-lg font-bold text-slate-900">Pedidos de Compra B2B</h3>
-            <p class="text-xs text-slate-500">Acompanhe as solicitações dos revendedores e altere os status comerciais.</p>
+      <!-- ================= ABA 2: PEDIDOS RECEBIDOS E CADASTRO ================= -->
+      <div id="adminSectionPedidos" class="hidden space-y-4 sm:space-y-6">
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+          <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">Pedidos de Compra B2B</h3>
+              <p class="text-xs text-slate-500">Cadastre pedidos manualmente ou gerencie os pedidos recebidos, pagamento e envio para entregas.</p>
+            </div>
+            <button id="btnAdminNewOrder" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition shrink-0">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>NOVO PEDIDO</span>
+            </button>
           </div>
           
-          <!-- Filtro de Status de Pedido -->
-          <div class="flex items-center gap-2 text-xs">
-            <span class="text-slate-500 font-medium">Filtrar por Status:</span>
-            <select id="adminFilterStatusPedido" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700">
-              <option value="todos">Todos os Pedidos</option>
+          <!-- Filtros de Pedidos -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-slate-100 text-xs">
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="adminSearchPedido" placeholder="Buscar por nome, loja ou código..." class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-red-500">
+            </div>
+            <select id="adminFilterStatusPedido" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-red-500">
+              <option value="todos">Status Comercial: Todos</option>
               <option value="Recebido">Recebido</option>
               <option value="Em análise">Em análise</option>
               <option value="Aprovado">Aprovado</option>
@@ -751,6 +792,11 @@
               <option value="Faturado">Faturado</option>
               <option value="Enviado">Enviado</option>
               <option value="Cancelado">Cancelado</option>
+            </select>
+            <select id="adminFilterPagamentoPedido" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-red-500">
+              <option value="todos">Pagamento: Todos</option>
+              <option value="Finalizado">Tudo finalizado</option>
+              <option value="Pendente">Ficou pendente</option>
             </select>
           </div>
         </div>
@@ -760,7 +806,150 @@
         </div>
       </div>
 
-      <!-- ================= ABA 3: CONFIGURAÇÕES & BACKUP ================= -->
+      <!-- ================= ABA 3: ÁREA DE ENTREGAS ================= -->
+      <div id="adminSectionEntregas" class="hidden space-y-4 sm:space-y-6">
+        <!-- Resumo rápido de entregas -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+            <span class="text-[11px] font-bold uppercase text-slate-400 block">Aguardando Entrega</span>
+            <span id="kpiEntregasAguardando" class="text-xl sm:text-2xl font-display font-black text-amber-600">0</span>
+          </div>
+          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+            <span class="text-[11px] font-bold uppercase text-slate-400 block">Entregues</span>
+            <span id="kpiEntregasConcluidas" class="text-xl sm:text-2xl font-display font-black text-emerald-600">0</span>
+          </div>
+          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+            <span class="text-[11px] font-bold uppercase text-slate-400 block">Comprou Mais no Dia</span>
+            <span id="kpiEntregasExtras" class="text-xl sm:text-2xl font-display font-black text-blue-600">0</span>
+          </div>
+          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+            <span class="text-[11px] font-bold uppercase text-slate-400 block">Pagamento Pendente</span>
+            <span id="kpiEntregasPagPendente" class="text-xl sm:text-2xl font-display font-black text-red-600">0</span>
+          </div>
+        </div>
+
+        <!-- Cabeçalho e Filtros da Área de Entregas -->
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Controle & Dia das Entregas</h3>
+            <p class="text-xs text-slate-500">Registre os 5 últimos dígitos do chassi, placa, loja onde foi comprada, datas e marque no dia se foi entregue, comprou mais ou se o pagamento ficou pendente/finalizado.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="adminSearchEntrega" placeholder="Loja, chassi, placa ou loja comprada..." class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-red-500">
+            </div>
+            <select id="adminFilterStatusEntrega" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-red-500">
+              <option value="todos">Entrega: Todos os status</option>
+              <option value="Aguardando entrega">Aguardando entrega</option>
+              <option value="Entregue">Entregue</option>
+              <option value="Comprou mais no dia">Comprou mais no dia</option>
+            </select>
+            <select id="adminFilterPagamentoEntrega" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-red-500">
+              <option value="todos">Pagamento: Todos</option>
+              <option value="Finalizado">Tudo finalizado</option>
+              <option value="Pendente">Ficou pendente</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="adminEntregasContainer" class="space-y-4">
+          <!-- Cards de Entrega gerados dinamicamente -->
+        </div>
+      </div>
+
+      <!-- ================= ABA 4: RELATÓRIOS DE PEDIDOS ================= -->
+      <div id="adminSectionRelatorios" class="hidden space-y-4 sm:space-y-6">
+        <!-- Filtros e Ações de Exportação -->
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4 no-print">
+          <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">Relatório de Pedidos por Nome / Lojas</h3>
+              <p class="text-xs text-slate-500">Consulte por nome ou loja a quantidade, modelos, cores, pagamentos e entregas.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btnExportReportCSV" class="flex-1 sm:flex-initial px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                <span>Exportar Excel (CSV)</span>
+              </button>
+              <button id="btnPrintReport" class="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                <span>Imprimir / PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-3 border-t border-slate-100 text-xs">
+            <div class="lg:col-span-2">
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Nome ou Loja</label>
+              <input type="text" id="relatorioFiltroLoja" list="relatorioLojasDatalist" placeholder="Digite ou selecione uma loja..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
+              <datalist id="relatorioLojasDatalist"></datalist>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Data Inicial</label>
+              <input type="date" id="relatorioDataInicio" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Data Final</label>
+              <input type="date" id="relatorioDataFim" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Pagamento / Entrega</label>
+              <select id="relatorioFiltroStatus" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="todos">Todos os registros</option>
+                <option value="pag_pendente">Pagamento Pendente</option>
+                <option value="pag_finalizado">Pagamento Finalizado</option>
+                <option value="ent_aguardando">Aguardando Entrega</option>
+                <option value="ent_entregue">Entregues</option>
+                <option value="ent_comprou_mais">Comprou Mais no Dia</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Área Imprimível do Relatório -->
+        <div id="adminReportPrintArea" class="space-y-5">
+          <!-- Cabeçalho oficial na impressão -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 class="text-sm sm:text-base font-extrabold text-slate-900">RELATÓRIO COMERCIAL DE PEDIDOS E ENTREGAS</h4>
+              <p id="relatorioSubtituloPeriodo" class="text-xs text-slate-500">Consolidado por loja, quantidade, modelos e cores</p>
+            </div>
+            <div class="flex flex-wrap gap-3 text-xs">
+              <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                <span class="text-slate-500 block text-[10px] uppercase font-bold">Pedidos</span>
+                <span id="relatorioTotalPedidos" class="font-black text-slate-900 text-sm">0</span>
+              </div>
+              <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                <span class="text-slate-500 block text-[10px] uppercase font-bold">Total de Motos</span>
+                <span id="relatorioTotalMotos" class="font-black text-red-600 text-sm">0</span>
+              </div>
+              <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                <span class="text-slate-500 block text-[10px] uppercase font-bold">Valor Total</span>
+                <span id="relatorioTotalValor" class="font-black text-emerald-700 text-sm">R$ 0,00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Resumo Agrupado por Nome / Loja -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Resumo por Nome / Loja</h4>
+            <div id="relatorioResumoLojasContainer" class="space-y-3">
+              <!-- Gerado via JS -->
+            </div>
+          </div>
+
+          <!-- Detalhamento Completo -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Detalhamento de Pedidos, Modelos, Cores e Entregas</h4>
+            <div id="relatorioDetalhadoContainer" class="space-y-3">
+              <!-- Gerado via JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= ABA 5: CONFIGURAÇÕES & BACKUP ================= -->
       <div id="adminSectionConfig" class="hidden space-y-6">
         <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-6">
           <div>
@@ -847,14 +1036,14 @@
   <!-- ========================================================================= -->
   <!-- MODAL DE CADASTRO / EDIÇÃO DE MOTO (ATÉ 6 FOTOS & VALORES EDITÁVEIS) -->
   <!-- ========================================================================= -->
-  <div id="modalEditMoto" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
-    <div class="relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col border border-slate-100 animate-fadeIn">
+  <div id="modalEditMoto" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[94vh] sm:max-h-[92vh] flex flex-col border border-slate-100 animate-fadeIn">
       
       <!-- Cabeçalho Modal Edição -->
-      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
+      <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
         <div>
           <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Gestão de Produto</span>
-          <h2 id="modalEditMotoTitle" class="text-lg font-bold text-slate-900">Cadastrar / Editar Motocicleta 0 KM</h2>
+          <h2 id="modalEditMotoTitle" class="text-base sm:text-lg font-bold text-slate-900">Cadastrar / Editar Motocicleta 0 KM</h2>
         </div>
         <button id="btnCloseEditMoto" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -862,7 +1051,7 @@
       </div>
 
       <!-- Formulário de Edição da Moto -->
-      <form id="formEditMoto" class="p-6 space-y-5 overflow-y-auto">
+      <form id="formEditMoto" class="p-4 sm:p-6 space-y-5 overflow-y-auto">
         <input type="hidden" id="editMotoId">
 
         <!-- DADOS BÁSICOS -->
@@ -994,6 +1183,251 @@
 
       </form>
 
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL ADMIN: NOVO / EDITAR PEDIDO COMPLETO                                -->
+  <!-- ========================================================================= -->
+  <div id="modalAdminOrder" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col border border-slate-100 animate-fadeIn">
+      <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Pedidos B2B</span>
+          <h2 id="modalAdminOrderTitle" class="text-base sm:text-lg font-bold text-slate-900">Cadastrar Novo Pedido</h2>
+        </div>
+        <button id="btnCloseAdminOrder" type="button" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="formAdminOrder" class="p-4 sm:p-6 space-y-5 overflow-y-auto">
+        <input type="hidden" id="adminOrderEditId">
+
+        <!-- Identificação & Data do Pedido -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nome ou Loja que fez o pedido *</label>
+            <input type="text" id="adminOrderLojaNome" required placeholder="Ex: Moto Sul / João Silva" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Data do Pedido *</label>
+            <input type="date" id="adminOrderData" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Responsável (Opcional)</label>
+            <input type="text" id="adminOrderResponsavel" placeholder="Ex: Carlos" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Telefone / WhatsApp (Opcional)</label>
+            <input type="tel" id="adminOrderTelefone" placeholder="(98) 98888-8888" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cidade - UF (Opcional)</label>
+            <input type="text" id="adminOrderCidadeUf" placeholder="São Luís - MA" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
+          </div>
+        </div>
+
+        <!-- Motos do Pedido (Quantidade, Modelo e Cor) -->
+        <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Motos do Pedido (Modelo, Cor e Quantidade)</h4>
+              <p class="text-[11px] text-slate-500">Adicione um ou mais modelos e cores para este pedido.</p>
+            </div>
+            <button type="button" id="btnAddOrderItemRow" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Adicionar Moto</span>
+            </button>
+          </div>
+
+          <div id="adminOrderItemsList" class="space-y-2.5">
+            <!-- Linhas dinâmicas de modelos/cores/qtd -->
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs">
+            <span class="text-slate-600">Total de Motos: <strong id="adminOrderTotalUnitsText" class="text-slate-900">0 un.</strong></span>
+            <span class="text-slate-600">Valor Total: <strong id="adminOrderTotalValorText" class="text-red-600 font-black">R$ 0,00</strong></span>
+          </div>
+        </div>
+
+        <!-- Forma de Pagamento & Status -->
+        <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Forma de Pagamento & Situação</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Momento do Pagamento *</label>
+              <select id="adminOrderPagMomento" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Adiantado">Adiantado</option>
+                <option value="Na entrega">Pagar na hora da entrega</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Faturamento *</label>
+              <select id="adminOrderPagFaturamento" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Pra faturar">Pra faturar</option>
+                <option value="Depois de faturado">Depois de faturado</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Situação do Pagamento *</label>
+              <select id="adminOrderPagStatus" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Pendente">Ficou pendente</option>
+                <option value="Finalizado">Tudo finalizado</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Status Comercial</label>
+              <select id="adminOrderStatus" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Recebido">Recebido</option>
+                <option value="Em análise">Em análise</option>
+                <option value="Aprovado">Aprovado</option>
+                <option value="Separando pedido">Separando pedido</option>
+                <option value="Faturado">Faturado</option>
+                <option value="Enviado">Enviado</option>
+                <option value="Cancelado">Cancelado</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Observações (Opcional)</label>
+          <textarea id="adminOrderObs" rows="2" placeholder="Observações sobre faturamento, entrega ou cliente..." class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500"></textarea>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3">
+          <button type="button" id="btnCancelAdminOrder" class="px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold">
+            Cancelar
+          </button>
+          <button type="submit" class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition">
+            Salvar Pedido (e Enviar para Entregas)
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL ADMIN: CONTROLE E DIA DA ENTREGA (CHASSI, PLACA, DATAS E STATUS)    -->
+  <!-- ========================================================================= -->
+  <div id="modalAdminEntrega" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col border border-slate-100 animate-fadeIn">
+      <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Área de Entregas</span>
+          <h2 id="modalAdminEntregaTitle" class="text-base sm:text-lg font-bold text-slate-900">Dados de Entrega & Conferência</h2>
+        </div>
+        <button id="btnCloseAdminEntrega" type="button" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="formAdminEntrega" class="p-4 sm:p-6 space-y-5 overflow-y-auto">
+        <input type="hidden" id="entregaOrderId">
+
+        <!-- Resumo do Pedido Selecionado -->
+        <div id="entregaPedidoResumo" class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+          <!-- Preenchido via JS -->
+        </div>
+
+        <!-- Dados da Loja de Compra e Datas -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nome da Loja que foi comprado *</label>
+            <input type="text" id="entregaLojaOrigem" placeholder="Ex: Concessionária Honda Maranhão / Loja Matriz" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Data que recebemos</label>
+            <input type="date" id="entregaDataRecebimento" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Data que vamos entregar</label>
+            <input type="date" id="entregaDataPrevista" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Data em que foi entregue</label>
+            <input type="date" id="entregaDataEntregue" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+        </div>
+
+        <!-- 5 últimos números do Chassi e Placa por moto -->
+        <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Chassi (5 últimos números) & Placa da Moto</h4>
+            <p class="text-[11px] text-slate-500">Informe os 5 últimos dígitos do chassi e a placa de cada motocicleta do pedido.</p>
+          </div>
+          <div id="entregaUnidadesList" class="space-y-2.5">
+            <!-- Gerado dinamicamente por unidade do pedido -->
+          </div>
+        </div>
+
+        <!-- Status no Dia da Entrega -->
+        <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Conferência do Dia da Entrega</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Status da Entrega no Dia *</label>
+              <select id="entregaStatusSelect" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Aguardando entrega">Aguardando entrega</option>
+                <option value="Entregue">Entregue</option>
+                <option value="Comprou mais no dia">Comprou mais no dia</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Situação do Pagamento *</label>
+              <select id="entregaPagStatus" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Pendente">Ficou pendente</option>
+                <option value="Finalizado">Tudo finalizado</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Momento do Pagamento</label>
+              <select id="entregaPagMomento" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Adiantado">Adiantado</option>
+                <option value="Na entrega">Pagar na hora da entrega</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Faturamento</label>
+              <select id="entregaPagFaturamento" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
+                <option value="Pra faturar">Pra faturar</option>
+                <option value="Depois de faturado">Depois de faturado</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Seção Extra: Comprou mais no dia -->
+          <div id="entregaExtrasSection" class="hidden pt-3 border-t border-slate-200 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-blue-800">Motos adicionais compradas no dia da entrega:</span>
+              <button type="button" id="btnAddEntregaExtraRow" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1">
+                <i data-lucide="plus" class="w-3 h-3"></i> Adicionar extra
+              </button>
+            </div>
+            <div id="entregaExtrasList" class="space-y-2">
+              <!-- Linhas extras -->
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Observações da Entrega (Opcional)</label>
+          <textarea id="entregaObservacoes" rows="2" placeholder="Ex: Entregue completo; comprador levou mais 1 unidade à vista..." class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500"></textarea>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3">
+          <button type="button" id="btnCancelAdminEntrega" class="px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold">
+            Cancelar
+          </button>
+          <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition">
+            Salvar Dados da Entrega
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 

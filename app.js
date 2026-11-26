@@ -898,6 +898,10 @@ function handleOrderSubmit(e) {
   const lojaCidade = document.getElementById("lojaCidade").value.trim();
   const lojaUF = document.getElementById("lojaUF").value.trim().toUpperCase();
   const lojaObservacoes = document.getElementById("lojaObservacoes").value.trim();
+  const pagMomentoEl = document.getElementById("lojaPagMomento");
+  const pagFaturamentoEl = document.getElementById("lojaPagFaturamento");
+  const pagMomento = pagMomentoEl ? pagMomentoEl.value : "Na entrega";
+  const pagFaturamento = pagFaturamentoEl ? pagFaturamentoEl.value : "Pra faturar";
 
   if (!lojaNome || !lojaResponsavel || !lojaCNPJ || !lojaTelefone || !lojaCidade || !lojaUF) {
     alert("Por favor, preencha todos os campos obrigatórios (*).");
@@ -908,10 +912,12 @@ function handleOrderSubmit(e) {
   const orderId = "PED-" + Math.floor(10000 + Math.random() * 90000);
   const totalUnits = state.cart.reduce((s, i) => s + i.quantidade, 0);
   const totalValor = state.cart.reduce((s, i) => s + (i.precoUnitario * i.quantidade), 0);
+  const todayISO = getTodayISO();
 
-  const newOrder = {
+  const newOrder = normalizeOrder({
     id: orderId,
     data: new Date().toISOString(),
+    dataPedido: todayISO,
     status: "Recebido",
     lojista: {
       nome: lojaNome,
@@ -922,10 +928,27 @@ function handleOrderSubmit(e) {
       uf: lojaUF,
       observacoes: lojaObservacoes
     },
+    pagamento: {
+      momento: pagMomento,
+      faturamento: pagFaturamento,
+      status: "Pendente"
+    },
+    entrega: {
+      status: "Aguardando entrega",
+      lojaOrigem: "",
+      dataRecebimento: "",
+      dataEntregaPrevista: "",
+      dataEntregue: "",
+      chassiUltimos5: "",
+      placa: "",
+      unidades: [],
+      extrasDia: [],
+      observacoes: ""
+    },
     itens: JSON.parse(JSON.stringify(state.cart)),
     totalUnits: totalUnits,
     totalValor: totalValor
-  };
+  });
 
   // Salva na lista de pedidos administrativa
   state.orders.unshift(newOrder);
@@ -1037,9 +1060,14 @@ function openAdminPanel() {
   drawer.classList.add("flex");
   document.body.classList.add("overflow-hidden");
 
-  // Renderiza tabela de motos e lista de pedidos
+  // Garante normalização de pedidos legados
+  state.orders = (state.orders || []).map(normalizeOrder);
+
+  // Renderiza todas as visões do painel
   renderAdminMotosTable();
   renderAdminPedidos();
+  renderAdminEntregas();
+  renderAdminRelatorios();
   loadAdminConfig();
   switchAdminTab("motos");
   lucide.createIcons();
@@ -1054,96 +1082,133 @@ function closeAdminPanel() {
 }
 
 function switchAdminTab(tab) {
-  const secMotos = document.getElementById("adminSectionMotos");
-  const secPedidos = document.getElementById("adminSectionPedidos");
-  const secConfig = document.getElementById("adminSectionConfig");
+  const tabs = {
+    motos: { sec: "adminSectionMotos", btn: "adminTabMotos" },
+    pedidos: { sec: "adminSectionPedidos", btn: "adminTabPedidos" },
+    entregas: { sec: "adminSectionEntregas", btn: "adminTabEntregas" },
+    relatorios: { sec: "adminSectionRelatorios", btn: "adminTabRelatorios" },
+    config: { sec: "adminSectionConfig", btn: "adminTabConfig" }
+  };
 
-  const btnMotos = document.getElementById("adminTabMotos");
-  const btnPedidos = document.getElementById("adminTabPedidos");
-  const btnConfig = document.getElementById("adminTabConfig");
+  Object.values(tabs).forEach(({ sec, btn }) => {
+    const secEl = document.getElementById(sec);
+    const btnEl = document.getElementById(btn);
+    if (secEl) secEl.classList.add("hidden");
+    if (btnEl) btnEl.classList.remove("active");
+  });
 
-  [secMotos, secPedidos, secConfig].forEach(s => s.classList.add("hidden"));
-  [btnMotos, btnPedidos, btnConfig].forEach(b => b.classList.remove("active"));
+  const current = tabs[tab] || tabs.motos;
+  const curSec = document.getElementById(current.sec);
+  const curBtn = document.getElementById(current.btn);
+  if (curSec) curSec.classList.remove("hidden");
+  if (curBtn) curBtn.classList.add("active");
 
-  if (tab === "motos") {
-    secMotos.classList.remove("hidden");
-    btnMotos.classList.add("active");
-  } else if (tab === "pedidos") {
-    secPedidos.classList.remove("hidden");
-    btnPedidos.classList.add("active");
-    renderAdminPedidos();
-  } else if (tab === "config") {
-    secConfig.classList.remove("hidden");
-    btnConfig.classList.add("active");
-  }
+  if (tab === "pedidos") renderAdminPedidos();
+  if (tab === "entregas") renderAdminEntregas();
+  if (tab === "relatorios") renderAdminRelatorios();
+
   lucide.createIcons();
 }
 
-// Renderiza tabela de motos no painel admin
+// Renderiza tabela de motos (desktop/tablet) e cards (celular) no painel admin
 function renderAdminMotosTable() {
   const tbody = document.getElementById("adminMotosTableBody");
-  document.getElementById("adminTotalMotosBadge").textContent = state.motos.length;
+  const mobileContainer = document.getElementById("adminMotosCardsMobile");
+  const badge = document.getElementById("adminTotalMotosBadge");
+  if (badge) badge.textContent = state.motos.length;
 
-  tbody.innerHTML = state.motos.map(moto => {
-    const mainImg = (moto.photos && moto.photos.length > 0) ? moto.photos[0] : "";
-    const totalPhotos = moto.photos ? moto.photos.length : 0;
-    const margem = moto.precoFaturado - moto.precoParaFaturar;
+  if (tbody) {
+    tbody.innerHTML = state.motos.map(moto => {
+      const mainImg = (moto.photos && moto.photos.length > 0) ? moto.photos[0] : "";
+      const totalPhotos = moto.photos ? moto.photos.length : 0;
+      const margem = moto.precoFaturado - moto.precoParaFaturar;
 
-    return `
-      <tr class="hover:bg-slate-50 transition-colors">
-        <!-- Moto / Fotos -->
-        <td class="py-3 px-4">
+      return `
+        <tr class="hover:bg-slate-50 transition-colors">
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-xl bg-slate-100 p-1 border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center">
+                <img src="${mainImg}" alt="${escapeHtml(moto.nome)}" class="w-full h-full object-contain">
+              </div>
+              <div>
+                <span class="font-bold text-slate-900 block">${escapeHtml(moto.nome)}</span>
+                <span class="text-[11px] text-slate-500">${escapeHtml(moto.marca)} • ${totalPhotos} fotos cadastradas</span>
+              </div>
+            </div>
+          </td>
+          <td class="py-3 px-4">
+            <span class="font-bold text-slate-800">${escapeHtml(moto.ano)}</span>
+            <span class="block text-[11px] text-slate-500 mt-0.5">${escapeHtml(moto.cilindrada)}</span>
+          </td>
+          <td class="py-3 px-4">
+            <span class="font-mono font-semibold text-slate-800">${formatMoney(moto.precoParaFaturar)}</span>
+            <span class="block text-[10px] text-slate-400">Custo base fábrica</span>
+          </td>
+          <td class="py-3 px-4">
+            <span class="font-mono font-bold text-red-600">${formatMoney(moto.precoFaturado)}</span>
+            <span class="block text-[10px] text-emerald-600 font-medium">Margem: +${formatMoney(margem)}</span>
+          </td>
+          <td class="py-3 px-4">
+            <div class="space-y-1">
+              ${getAvailabilityBadge(moto.disponibilidade)}
+              ${moto.destaque ? '<span class="inline-block text-[10px] bg-red-100 text-red-700 px-1.5 py-0.2 rounded font-bold uppercase">Promo</span>' : ''}
+            </div>
+          </td>
+          <td class="py-3 px-4 text-right">
+            <div class="flex items-center justify-end gap-1.5">
+              <button onclick="openEditMotoModal('${moto.id}')" class="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition" title="Editar Modelo">
+                <i data-lucide="edit-3" class="w-4 h-4"></i>
+              </button>
+              <button onclick="deleteMoto('${moto.id}')" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Excluir Modelo">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  if (mobileContainer) {
+    mobileContainer.innerHTML = state.motos.map(moto => {
+      const mainImg = (moto.photos && moto.photos.length > 0) ? moto.photos[0] : "";
+      return `
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-3 shadow-xs">
           <div class="flex items-center gap-3">
-            <div class="w-12 h-12 rounded-xl bg-slate-100 p-1 border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center">
-              <img src="${mainImg}" alt="${moto.nome}" class="w-full h-full object-contain">
+            <div class="w-14 h-14 rounded-xl bg-slate-100 p-1 border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center">
+              <img src="${mainImg}" alt="${escapeHtml(moto.nome)}" class="w-full h-full object-contain">
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(moto.nome)}</span>
+                ${moto.destaque ? '<span class="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-bold uppercase">Promo</span>' : ''}
+              </div>
+              <p class="text-[11px] text-slate-500">${escapeHtml(moto.marca)} • ${escapeHtml(moto.ano)} • ${escapeHtml(moto.cilindrada)}</p>
+              <div class="mt-1">${getAvailabilityBadge(moto.disponibilidade)}</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+            <div>
+              <span class="text-[10px] text-slate-400 block uppercase font-bold">P/ Faturar</span>
+              <span class="font-mono font-bold text-slate-800">${formatMoney(moto.precoParaFaturar)}</span>
             </div>
             <div>
-              <span class="font-bold text-slate-900 block">${moto.nome}</span>
-              <span class="text-[11px] text-slate-500">${moto.marca} • ${totalPhotos} fotos cadastradas</span>
+              <span class="text-[10px] text-slate-400 block uppercase font-bold">Faturado</span>
+              <span class="font-mono font-bold text-red-600">${formatMoney(moto.precoFaturado)}</span>
             </div>
           </div>
-        </td>
-
-        <!-- Ano & Cilindrada -->
-        <td class="py-3 px-4">
-          <span class="font-bold text-slate-800">${moto.ano}</span>
-          <span class="block text-[11px] text-slate-500 mt-0.5">${moto.cilindrada}</span>
-        </td>
-
-        <!-- Preço para Faturar -->
-        <td class="py-3 px-4">
-          <span class="font-mono font-semibold text-slate-800">${formatMoney(moto.precoParaFaturar)}</span>
-          <span class="block text-[10px] text-slate-400">Custo base fábrica</span>
-        </td>
-
-        <!-- Preço Faturado -->
-        <td class="py-3 px-4">
-          <span class="font-mono font-bold text-red-600">${formatMoney(moto.precoFaturado)}</span>
-          <span class="block text-[10px] text-emerald-600 font-medium">Margem: +${formatMoney(margem)}</span>
-        </td>
-
-        <!-- Status & Destaque -->
-        <td class="py-3 px-4">
-          <div class="space-y-1">
-            ${getAvailabilityBadge(moto.disponibilidade)}
-            ${moto.destaque ? '<span class="inline-block text-[10px] bg-red-100 text-red-700 px-1.5 py-0.2 rounded font-bold uppercase">Promo</span>' : ''}
-          </div>
-        </td>
-
-        <!-- Ações -->
-        <td class="py-3 px-4 text-right">
-          <div class="flex items-center justify-end gap-1.5">
-            <button onclick="openEditMotoModal('${moto.id}')" class="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition" title="Editar Modelo">
-              <i data-lucide="edit-3" class="w-4 h-4"></i>
+          <div class="flex gap-2">
+            <button onclick="openEditMotoModal('${moto.id}')" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5">
+              <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Editar
             </button>
-            <button onclick="deleteMoto('${moto.id}')" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Excluir Modelo">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <button onclick="deleteMoto('${moto.id}')" class="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold rounded-xl flex items-center justify-center">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
           </div>
-        </td>
-      </tr>
-    `;
-  }).join("");
+        </div>
+      `;
+    }).join("");
+  }
 
   lucide.createIcons();
 }
@@ -1285,22 +1350,56 @@ function removePhotoSlot(index) {
   renderPhotoInputs();
 }
 
-function handlePhotoUpload(index, event) {
+async function handlePhotoUpload(index, event) {
   const file = event.target.files[0];
   if (!file) return;
 
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    state.editingMotoPhotoList[index] = e.target.result;
+  try {
+    state.editingMotoPhotoList[index] = await compressMotoPhoto(file);
     renderPhotoInputs();
     showToast(`Foto ${index + 1} carregada!`);
-  };
-  reader.readAsDataURL(file);
+  } catch (error) {
+    console.error("Erro ao processar imagem da motocicleta:", error);
+    showToast("Não foi possível processar essa imagem.");
+  }
+}
+
+function compressMotoPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error("Formato de imagem inválido."));
+      image.onload = () => {
+        const source = String(reader.result || "");
+        const maxDimension = 1600;
+        const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) {
+          resolve(source);
+          return;
+        }
+
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.78);
+        resolve(compressed.length < source.length ? compressed : source);
+      };
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 // Salva a motocicleta (cria ou atualiza)
-function handleSaveMoto(e) {
+async function handleSaveMoto(e) {
   e.preventDefault();
+  const motosBeforeSave = state.motos.slice();
 
   const id = document.getElementById("editMotoId").value;
   const nome = document.getElementById("editMotoNome").value.trim();
@@ -1351,7 +1450,6 @@ function handleSaveMoto(e) {
         photos: finalPhotos
       };
       state.motos[index] = savedMoto;
-      showToast("Motocicleta atualizada com sucesso!");
     }
   } else {
     // Nova motocicleta
@@ -1371,16 +1469,169 @@ function handleSaveMoto(e) {
       photos: finalPhotos
     };
     state.motos.unshift(savedMoto);
-    showToast("Nova motocicleta cadastrada com sucesso!");
   }
 
-  Storage.saveMotos(state.motos);
-  if (typeof SupabaseDB !== "undefined" && savedMoto) {
-    SupabaseDB.saveMoto(savedMoto);
+  if (!savedMoto) return;
+
+  let savedInCloud = false;
+  try {
+    if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+      savedMoto.photos = await SupabaseDB.uploadMotoPhotos(savedMoto);
+      const result = await SupabaseDB.saveMoto(savedMoto);
+      if (!result) throw new Error("O Supabase não confirmou o salvamento.");
+      savedInCloud = true;
+    }
+  } catch (error) {
+    state.motos = motosBeforeSave;
+    console.error("Erro ao salvar motocicleta no Supabase:", error);
+    showToast("Falha ao salvar na nuvem. Verifique o Supabase e tente novamente.");
+    return;
   }
+
+  let localSaveFailed = false;
+  try {
+    Storage.saveMotos(state.motos);
+  } catch (error) {
+    if (!savedInCloud) {
+      state.motos = motosBeforeSave;
+      console.error("Armazenamento local cheio ao salvar motocicleta:", error);
+      showToast("Sem espaço local. Reduza as fotos ou conecte o Supabase.");
+      return;
+    }
+    localSaveFailed = true;
+    console.warn("Moto salva na nuvem, mas o cache local está cheio:", error);
+  }
+
   closeEditMotoModal();
   renderAdminMotosTable();
   renderCatalog();
+  showToast(localSaveFailed
+    ? "Moto salva na nuvem; o armazenamento local está cheio."
+    : (id ? "Motocicleta atualizada com sucesso!" : "Nova motocicleta cadastrada com sucesso!"));
+}
+
+// ============================================================================
+// UTILITÁRIOS DE PEDIDOS, ENTREGAS E RELATÓRIOS
+// ============================================================================
+function escapeHtml(value) {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getTodayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateBR(dateStr) {
+  if (!dateStr) return "-";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [y, m, d] = dateStr.split("-");
+    return `${d}/${m}/${y}`;
+  }
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return String(dateStr);
+  return parsed.toLocaleDateString("pt-BR");
+}
+
+function normalizeOrder(raw) {
+  const o = raw || {};
+  const loj = o.lojista || {};
+  const pag = o.pagamento || {};
+  const ent = o.entrega || {};
+  const fallbackDate = o.data ? String(o.data).slice(0, 10) : getTodayISO();
+
+  return {
+    id: o.id || ("PED-" + Math.floor(10000 + Math.random() * 90000)),
+    db_id: o.db_id || undefined,
+    data: o.data || new Date().toISOString(),
+    dataPedido: o.dataPedido || fallbackDate,
+    status: o.status || "Recebido",
+    lojista: {
+      nome: loj.nome || "",
+      responsavel: loj.responsavel || "",
+      cnpj: loj.cnpj || "",
+      telefone: loj.telefone || "",
+      cidade: loj.cidade || "",
+      uf: loj.uf || "",
+      observacoes: loj.observacoes || ""
+    },
+    pagamento: {
+      momento: pag.momento || "Na entrega",
+      faturamento: pag.faturamento || "Pra faturar",
+      status: pag.status || "Pendente"
+    },
+    entrega: {
+      status: ent.status || "Aguardando entrega",
+      lojaOrigem: ent.lojaOrigem || "",
+      dataRecebimento: ent.dataRecebimento || "",
+      dataEntregaPrevista: ent.dataEntregaPrevista || "",
+      dataEntregue: ent.dataEntregue || "",
+      chassiUltimos5: ent.chassiUltimos5 || "",
+      placa: ent.placa || "",
+      unidades: Array.isArray(ent.unidades) ? ent.unidades : [],
+      extrasDia: Array.isArray(ent.extrasDia) ? ent.extrasDia : [],
+      observacoes: ent.observacoes || ""
+    },
+    itens: Array.isArray(o.itens) ? o.itens : [],
+    totalUnits: Number(o.totalUnits) || (Array.isArray(o.itens) ? o.itens.reduce((s, i) => s + (Number(i.quantidade) || 0), 0) : 0),
+    totalValor: Number(o.totalValor) || (Array.isArray(o.itens) ? o.itens.reduce((s, i) => s + ((Number(i.quantidade) || 0) * (Number(i.precoUnitario) || 0)), 0) : 0)
+  };
+}
+
+function getOrderAllItems(order) {
+  const base = Array.isArray(order.itens) ? order.itens : [];
+  const extras = (order.entrega && Array.isArray(order.entrega.extrasDia)) ? order.entrega.extrasDia : [];
+  return [
+    ...base.map(i => ({ ...i, isExtra: false })),
+    ...extras.map(i => ({ ...i, isExtra: true }))
+  ];
+}
+
+function getOrderCombinedUnits(order) {
+  return getOrderAllItems(order).reduce((s, it) => s + (Number(it.quantidade) || 0), 0);
+}
+
+function getOrderCombinedValor(order) {
+  return getOrderAllItems(order).reduce((s, it) => s + ((Number(it.quantidade) || 0) * (Number(it.precoUnitario) || 0)), 0);
+}
+
+function getPaymentMomentLabel(momento) {
+  return momento === "Adiantado" ? "Adiantado" : "Na entrega";
+}
+
+function getPaymentBadgesHtml(order) {
+  const pag = (order && order.pagamento) || {};
+  const isFinalizado = pag.status === "Finalizado";
+  const statusBadge = isFinalizado
+    ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">Tudo finalizado</span>`
+    : `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-200">Ficou pendente</span>`;
+
+  return `
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(getPaymentMomentLabel(pag.momento))}</span>
+      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(pag.faturamento || "Pra faturar")}</span>
+      ${statusBadge}
+    </div>
+  `;
+}
+
+function getDeliveryStatusBadgeHtml(status) {
+  if (status === "Entregue") {
+    return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">Entregue</span>`;
+  }
+  if (status === "Comprou mais no dia") {
+    return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">Comprou mais no dia</span>`;
+  }
+  return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">Aguardando entrega</span>`;
 }
 
 // ============================================================================
@@ -1388,20 +1639,45 @@ function handleSaveMoto(e) {
 // ============================================================================
 function renderAdminPedidos() {
   const container = document.getElementById("adminPedidosContainer");
-  const filterStatus = document.getElementById("adminFilterStatusPedido").value;
-  document.getElementById("adminTotalPedidosBadge").textContent = state.orders.length;
+  if (!container) return;
+
+  state.orders = (state.orders || []).map(normalizeOrder);
+  const badge = document.getElementById("adminTotalPedidosBadge");
+  if (badge) badge.textContent = state.orders.length;
+
+  const filterStatusEl = document.getElementById("adminFilterStatusPedido");
+  const filterPagEl = document.getElementById("adminFilterPagamentoPedido");
+  const searchEl = document.getElementById("adminSearchPedido");
+
+  const filterStatus = filterStatusEl ? filterStatusEl.value : "todos";
+  const filterPag = filterPagEl ? filterPagEl.value : "todos";
+  const query = searchEl ? searchEl.value.trim().toLowerCase() : "";
 
   let list = state.orders;
   if (filterStatus !== "todos") {
     list = list.filter(o => o.status === filterStatus);
   }
+  if (filterPag !== "todos") {
+    list = list.filter(o => (o.pagamento?.status || "Pendente") === filterPag);
+  }
+  if (query) {
+    list = list.filter(o => {
+      const itemsText = getOrderAllItems(o).map(i => `${i.nome} ${i.cor}`).join(" ").toLowerCase();
+      return (
+        (o.id || "").toLowerCase().includes(query) ||
+        (o.lojista.nome || "").toLowerCase().includes(query) ||
+        (o.lojista.responsavel || "").toLowerCase().includes(query) ||
+        itemsText.includes(query)
+      );
+    });
+  }
 
   if (list.length === 0) {
     container.innerHTML = `
-      <div class="bg-white p-12 text-center rounded-2xl border border-slate-200">
+      <div class="bg-white p-10 text-center rounded-2xl border border-slate-200">
         <i data-lucide="clipboard-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
         <h4 class="text-sm font-bold text-slate-700">Nenhum pedido encontrado</h4>
-        <p class="text-xs text-slate-400 mt-1">Os pedidos enviados pelos revendedores aparecerão aqui.</p>
+        <p class="text-xs text-slate-400 mt-1">Clique em "NOVO PEDIDO" para cadastrar um pedido ou aguarde pedidos do catálogo.</p>
       </div>
     `;
     lucide.createIcons();
@@ -1409,10 +1685,8 @@ function renderAdminPedidos() {
   }
 
   container.innerHTML = list.map(order => {
-    const dataFormatada = new Date(order.data).toLocaleString("pt-BR");
-    
-    // Status badges
-    let statusClass = "bg-slate-100 text-slate-700";
+    const dataPedidoBR = formatDateBR(order.dataPedido || order.data);
+    let statusClass = "bg-slate-100 text-slate-700 border-slate-200";
     if (order.status === "Recebido") statusClass = "bg-blue-100 text-blue-800 border-blue-200";
     if (order.status === "Em análise") statusClass = "bg-amber-100 text-amber-800 border-amber-200";
     if (order.status === "Aprovado") statusClass = "bg-emerald-100 text-emerald-800 border-emerald-200";
@@ -1421,54 +1695,52 @@ function renderAdminPedidos() {
     if (order.status === "Cancelado") statusClass = "bg-red-100 text-red-800 border-red-200";
 
     const cleanLojistaPhone = (order.lojista.telefone || "").replace(/\D/g, "");
+    const allItems = getOrderAllItems(order);
+    const totalUn = getOrderCombinedUnits(order);
+    const totalVal = getOrderCombinedValor(order);
 
     return `
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-        <!-- Topo do Card do Pedido -->
-        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-          <div class="flex items-center gap-3">
-            <span class="font-mono font-black text-slate-900 text-base">#${order.id}</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full font-bold border ${statusClass}">${order.status}</span>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+        <!-- Topo do Card -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono font-black text-slate-900 text-sm sm:text-base">#${escapeHtml(order.id)}</span>
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${statusClass}">${escapeHtml(order.status)}</span>
+            ${getDeliveryStatusBadgeHtml(order.entrega.status)}
           </div>
-          <div class="text-xs text-slate-400">
-            Recebido em: <strong>${dataFormatada}</strong>
-          </div>
-        </div>
-
-        <!-- Dados do Lojista -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-          <div>
-            <span class="text-slate-400 block text-[10px] uppercase font-bold">Loja / Revenda:</span>
-            <span class="font-bold text-slate-800">${order.lojista.nome}</span>
-          </div>
-          <div>
-            <span class="text-slate-400 block text-[10px] uppercase font-bold">Responsável & CNPJ:</span>
-            <span class="font-medium text-slate-700">${order.lojista.responsavel}</span>
-            <span class="block text-slate-500 font-mono text-[11px]">${order.lojista.cnpj}</span>
-          </div>
-          <div>
-            <span class="text-slate-400 block text-[10px] uppercase font-bold">Contato:</span>
-            <span class="font-medium text-slate-700">${order.lojista.telefone}</span>
-            <a href="https://wa.me/55${cleanLojistaPhone}" target="_blank" class="inline-flex items-center gap-1 text-[11px] text-emerald-600 hover:underline font-bold mt-0.5">
-              <i data-lucide="message-circle" class="w-3 h-3"></i> Conversar no WhatsApp
-            </a>
-          </div>
-          <div>
-            <span class="text-slate-400 block text-[10px] uppercase font-bold">Localidade:</span>
-            <span class="font-medium text-slate-700">${order.lojista.cidade} - ${order.lojista.uf}</span>
+          <div class="text-xs text-slate-500">
+            Data do Pedido: <strong class="text-slate-800">${dataPedidoBR}</strong>
           </div>
         </div>
 
-        <!-- Lista de Motocicletas do Pedido -->
+        <!-- Dados do Cliente / Loja e Pagamento -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+          <div class="space-y-1">
+            <span class="text-slate-400 block text-[10px] uppercase font-bold">Nome ou Loja:</span>
+            <span class="font-bold text-slate-900 text-sm block">${escapeHtml(order.lojista.nome)}</span>
+            <div class="text-slate-600 flex flex-wrap gap-x-3 gap-y-1">
+              ${order.lojista.responsavel ? `<span>Resp.: ${escapeHtml(order.lojista.responsavel)}</span>` : ""}
+              ${order.lojista.cidade ? `<span>${escapeHtml(order.lojista.cidade)}${order.lojista.uf ? " - " + escapeHtml(order.lojista.uf) : ""}</span>` : ""}
+              ${cleanLojistaPhone ? `<a href="https://wa.me/55${cleanLojistaPhone}" target="_blank" class="inline-flex items-center gap-1 text-emerald-600 hover:underline font-bold"><i data-lucide="message-circle" class="w-3 h-3"></i> ${escapeHtml(order.lojista.telefone)}</a>` : ""}
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <span class="text-slate-400 block text-[10px] uppercase font-bold">Forma & Situação do Pagamento:</span>
+            ${getPaymentBadgesHtml(order)}
+          </div>
+        </div>
+
+        <!-- Lista de Motos -->
         <div class="space-y-2">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Motos Solicitadas (${order.totalUnits} un.):</span>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Motos do Pedido (${totalUn} un.):</span>
           <div class="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
-            ${order.itens.map(it => `
-              <div class="p-2.5 bg-white flex items-center justify-between text-xs">
-                <div class="flex items-center gap-2">
+            ${allItems.map(it => `
+              <div class="p-2.5 bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-1.5">
                   <span class="font-bold text-slate-900">${it.quantidade}x</span>
-                  <span class="font-medium text-slate-800">${it.nome}</span>
-                  <span class="text-slate-400">(${it.cor || 'Padrão'})</span>
+                  <span class="font-medium text-slate-800">${escapeHtml(it.nome)}</span>
+                  <span class="text-slate-500">(${escapeHtml(it.cor || "Padrão")})</span>
+                  ${it.isExtra ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">Extra no dia</span>` : ""}
                 </div>
                 <div class="text-right">
                   <span class="text-slate-500 font-mono">${formatMoney(it.precoUnitario)} un.</span>
@@ -1481,28 +1753,37 @@ function renderAdminPedidos() {
 
         ${order.lojista.observacoes ? `
           <div class="text-xs bg-amber-50/60 border border-amber-200/60 p-2.5 rounded-xl text-amber-900">
-            <strong>Observações do Lojista:</strong> ${order.lojista.observacoes}
+            <strong>Observações:</strong> ${escapeHtml(order.lojista.observacoes)}
           </div>
-        ` : ''}
+        ` : ""}
 
-        <!-- Rodapé do Pedido: Total e Atualização de Status -->
-        <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-100">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-slate-600">Alterar Status:</span>
-            <select onchange="updateOrderStatus('${order.id}', this.value)" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-slate-800 font-semibold focus:outline-none focus:border-red-500">
-              <option value="Recebido" ${order.status === 'Recebido' ? 'selected' : ''}>Recebido</option>
-              <option value="Em análise" ${order.status === 'Em análise' ? 'selected' : ''}>Em análise</option>
-              <option value="Aprovado" ${order.status === 'Aprovado' ? 'selected' : ''}>Aprovado</option>
-              <option value="Separando pedido" ${order.status === 'Separando pedido' ? 'selected' : ''}>Separando pedido</option>
-              <option value="Faturado" ${order.status === 'Faturado' ? 'selected' : ''}>Faturado</option>
-              <option value="Enviado" ${order.status === 'Enviado' ? 'selected' : ''}>Enviado</option>
-              <option value="Cancelado" ${order.status === 'Cancelado' ? 'selected' : ''}>Cancelado</option>
+        <!-- Rodapé e Ações -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <select onchange="updateOrderStatus('${order.id}', this.value)" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 font-semibold focus:outline-none focus:border-red-500">
+              <option value="Recebido" ${order.status === "Recebido" ? "selected" : ""}>Recebido</option>
+              <option value="Em análise" ${order.status === "Em análise" ? "selected" : ""}>Em análise</option>
+              <option value="Aprovado" ${order.status === "Aprovado" ? "selected" : ""}>Aprovado</option>
+              <option value="Separando pedido" ${order.status === "Separando pedido" ? "selected" : ""}>Separando pedido</option>
+              <option value="Faturado" ${order.status === "Faturado" ? "selected" : ""}>Faturado</option>
+              <option value="Enviado" ${order.status === "Enviado" ? "selected" : ""}>Enviado</option>
+              <option value="Cancelado" ${order.status === "Cancelado" ? "selected" : ""}>Cancelado</option>
             </select>
+
+            <button onclick="openAdminOrderModal('${order.id}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition inline-flex items-center gap-1">
+              <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Editar
+            </button>
+            <button onclick="openAdminEntregaModal('${order.id}')" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-lg transition inline-flex items-center gap-1">
+              <i data-lucide="truck" class="w-3.5 h-3.5"></i> Ir p/ Entrega
+            </button>
+            <button onclick="deleteAdminOrder('${order.id}')" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Excluir Pedido">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
           </div>
 
-          <div class="flex items-center gap-3">
-            <span class="text-xs text-slate-500">Valor Total do Pedido:</span>
-            <span class="text-base font-display font-black text-red-600">${formatMoney(order.totalValor)}</span>
+          <div class="flex items-center justify-between sm:justify-end gap-2">
+            <span class="text-xs text-slate-500">Total:</span>
+            <span class="text-base font-display font-black text-red-600">${formatMoney(totalVal)}</span>
           </div>
         </div>
       </div>
@@ -1523,6 +1804,1115 @@ function updateOrderStatus(orderId, newStatus) {
   }
   showToast(`Pedido #${orderId} atualizado para "${newStatus}"`);
   renderAdminPedidos();
+  renderAdminEntregas();
+  renderAdminRelatorios();
+}
+
+function deleteAdminOrder(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+  if (!confirm(`Tem certeza que deseja excluir o pedido #${order.id} (${order.lojista.nome})?`)) return;
+
+  state.orders = state.orders.filter(o => o.id !== orderId);
+  Storage.saveOrders(state.orders);
+  if (typeof SupabaseDB !== "undefined") {
+    SupabaseDB.deleteOrder(orderId);
+  }
+  showToast(`Pedido #${orderId} excluído.`);
+  renderAdminPedidos();
+  renderAdminEntregas();
+  renderAdminRelatorios();
+}
+
+// ============================================================================
+// MODAL ADMIN: NOVO / EDITAR PEDIDO
+// ============================================================================
+let adminOrderDraftItems = [];
+
+function openAdminOrderModal(orderId = null) {
+  const modal = document.getElementById("modalAdminOrder");
+  const form = document.getElementById("formAdminOrder");
+  if (!modal || !form) return;
+  form.reset();
+
+  if (orderId) {
+    const order = normalizeOrder(state.orders.find(o => o.id === orderId));
+    document.getElementById("modalAdminOrderTitle").textContent = `Editar Pedido #${order.id}`;
+    document.getElementById("adminOrderEditId").value = order.id;
+    document.getElementById("adminOrderLojaNome").value = order.lojista.nome || "";
+    document.getElementById("adminOrderData").value = order.dataPedido || getTodayISO();
+    document.getElementById("adminOrderResponsavel").value = order.lojista.responsavel || "";
+    document.getElementById("adminOrderTelefone").value = order.lojista.telefone || "";
+    document.getElementById("adminOrderCidadeUf").value = [order.lojista.cidade, order.lojista.uf].filter(Boolean).join(" - ");
+    document.getElementById("adminOrderPagMomento").value = order.pagamento.momento || "Na entrega";
+    document.getElementById("adminOrderPagFaturamento").value = order.pagamento.faturamento || "Pra faturar";
+    document.getElementById("adminOrderPagStatus").value = order.pagamento.status || "Pendente";
+    document.getElementById("adminOrderStatus").value = order.status || "Recebido";
+    document.getElementById("adminOrderObs").value = order.lojista.observacoes || "";
+
+    adminOrderDraftItems = order.itens.length > 0
+      ? order.itens.map(it => ({
+          id: it.id || "",
+          nome: it.nome || "",
+          cor: it.cor || "",
+          ano: it.ano || "2025/2025",
+          quantidade: Number(it.quantidade) || 1,
+          precoUnitario: Number(it.precoUnitario) || 0,
+          precoParaFaturar: it.precoParaFaturar || null,
+          foto: it.foto || ""
+        }))
+      : [createEmptyOrderItemDraft()];
+  } else {
+    document.getElementById("modalAdminOrderTitle").textContent = "Cadastrar Novo Pedido";
+    document.getElementById("adminOrderEditId").value = "";
+    document.getElementById("adminOrderData").value = getTodayISO();
+    document.getElementById("adminOrderPagMomento").value = "Na entrega";
+    document.getElementById("adminOrderPagFaturamento").value = "Pra faturar";
+    document.getElementById("adminOrderPagStatus").value = "Pendente";
+    document.getElementById("adminOrderStatus").value = "Recebido";
+    adminOrderDraftItems = [createEmptyOrderItemDraft()];
+  }
+
+  renderAdminOrderItemRows();
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  lucide.createIcons();
+}
+
+function closeAdminOrderModal() {
+  const modal = document.getElementById("modalAdminOrder");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+function createEmptyOrderItemDraft() {
+  const firstMoto = state.motos && state.motos[0];
+  return {
+    id: firstMoto ? firstMoto.id : "",
+    nome: firstMoto ? firstMoto.nome : "",
+    cor: firstMoto && firstMoto.cores && firstMoto.cores[0] ? firstMoto.cores[0] : "Padrão",
+    ano: firstMoto ? firstMoto.ano : "2025/2025",
+    quantidade: 1,
+    precoUnitario: firstMoto ? Number(firstMoto.precoFaturado) : 0,
+    precoParaFaturar: firstMoto ? Number(firstMoto.precoParaFaturar) : null,
+    foto: firstMoto && firstMoto.photos && firstMoto.photos[0] ? firstMoto.photos[0] : ""
+  };
+}
+
+function addAdminOrderItemRow() {
+  adminOrderDraftItems.push(createEmptyOrderItemDraft());
+  renderAdminOrderItemRows();
+}
+
+function removeAdminOrderItemRow(index) {
+  if (adminOrderDraftItems.length <= 1) {
+    showToast("O pedido precisa ter pelo menos 1 modelo.");
+    return;
+  }
+  adminOrderDraftItems.splice(index, 1);
+  renderAdminOrderItemRows();
+}
+
+function updateAdminOrderItemField(index, field, value) {
+  const row = adminOrderDraftItems[index];
+  if (!row) return;
+
+  if (field === "motoSelect") {
+    const found = state.motos.find(m => m.id === value);
+    if (found) {
+      row.id = found.id;
+      row.nome = found.nome;
+      row.ano = found.ano;
+      row.precoUnitario = Number(found.precoFaturado) || 0;
+      row.precoParaFaturar = Number(found.precoParaFaturar) || null;
+      row.foto = (found.photos && found.photos[0]) ? found.photos[0] : "";
+      if (found.cores && found.cores.length > 0 && !found.cores.includes(row.cor)) {
+        row.cor = found.cores[0];
+      }
+    } else if (value === "__custom__") {
+      row.id = "";
+      row.nome = "";
+      row.foto = "";
+    }
+    renderAdminOrderItemRows();
+    return;
+  }
+
+  if (field === "quantidade") {
+    row.quantidade = Math.max(1, parseInt(value, 10) || 1);
+  } else if (field === "precoUnitario") {
+    row.precoUnitario = Math.max(0, parseFloat(value) || 0);
+  } else {
+    row[field] = value;
+  }
+  updateAdminOrderTotalsPreview();
+}
+
+function updateAdminOrderTotalsPreview() {
+  const units = adminOrderDraftItems.reduce((s, it) => s + (Number(it.quantidade) || 0), 0);
+  const valor = adminOrderDraftItems.reduce((s, it) => s + ((Number(it.quantidade) || 0) * (Number(it.precoUnitario) || 0)), 0);
+  const unitsEl = document.getElementById("adminOrderTotalUnitsText");
+  const valorEl = document.getElementById("adminOrderTotalValorText");
+  if (unitsEl) unitsEl.textContent = `${units} un.`;
+  if (valorEl) valorEl.textContent = formatMoney(valor);
+}
+
+function renderAdminOrderItemRows() {
+  const container = document.getElementById("adminOrderItemsList");
+  if (!container) return;
+
+  container.innerHTML = adminOrderDraftItems.map((item, idx) => {
+    const matchedMoto = state.motos.find(m => m.id === item.id || m.nome === item.nome);
+    const isCustom = !matchedMoto;
+    const colorOptions = matchedMoto && Array.isArray(matchedMoto.cores) ? matchedMoto.cores : [];
+
+    return `
+      <div class="bg-white p-3 rounded-xl border border-slate-200 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-600 uppercase">Modelo #${idx + 1}</span>
+          <button type="button" onclick="removeAdminOrderItemRow(${idx})" class="text-slate-400 hover:text-red-600 text-xs flex items-center gap-1">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remover
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div class="sm:col-span-5">
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Modelo da Moto *</label>
+            <select onchange="updateAdminOrderItemField(${idx}, 'motoSelect', this.value)" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800">
+              ${state.motos.map(m => `<option value="${escapeHtml(m.id)}" ${matchedMoto && matchedMoto.id === m.id ? "selected" : ""}>${escapeHtml(m.nome)} (${escapeHtml(m.marca)})</option>`).join("")}
+              <option value="__custom__" ${isCustom ? "selected" : ""}>Outro modelo (digitar)</option>
+            </select>
+            ${isCustom ? `
+              <input type="text" required placeholder="Digite o nome do modelo..." value="${escapeHtml(item.nome)}" oninput="updateAdminOrderItemField(${idx}, 'nome', this.value)" class="mt-1.5 w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            ` : ""}
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Cor *</label>
+            <input type="text" required list="orderColors-${idx}" value="${escapeHtml(item.cor)}" oninput="updateAdminOrderItemField(${idx}, 'cor', this.value)" placeholder="Ex: Vermelha" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800">
+            <datalist id="orderColors-${idx}">
+              ${colorOptions.map(c => `<option value="${escapeHtml(c)}">`).join("")}
+            </datalist>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Qtd *</label>
+            <input type="number" min="1" required value="${item.quantidade}" oninput="updateAdminOrderItemField(${idx}, 'quantidade', this.value)" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-900">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Valor Unit. (R$)</label>
+            <input type="number" step="0.01" min="0" value="${item.precoUnitario}" oninput="updateAdminOrderItemField(${idx}, 'precoUnitario', this.value)" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800">
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  updateAdminOrderTotalsPreview();
+  lucide.createIcons();
+}
+
+function handleSaveAdminOrder(e) {
+  e.preventDefault();
+
+  const editId = document.getElementById("adminOrderEditId").value.trim();
+  const lojaNome = document.getElementById("adminOrderLojaNome").value.trim();
+  const dataPedido = document.getElementById("adminOrderData").value || getTodayISO();
+  const responsavel = document.getElementById("adminOrderResponsavel").value.trim();
+  const telefone = document.getElementById("adminOrderTelefone").value.trim();
+  const cidadeUfRaw = document.getElementById("adminOrderCidadeUf").value.trim();
+  const pagMomento = document.getElementById("adminOrderPagMomento").value;
+  const pagFaturamento = document.getElementById("adminOrderPagFaturamento").value;
+  const pagStatus = document.getElementById("adminOrderPagStatus").value;
+  const statusComercial = document.getElementById("adminOrderStatus").value;
+  const obs = document.getElementById("adminOrderObs").value.trim();
+
+  if (!lojaNome) {
+    alert("Informe o nome ou loja que fez o pedido.");
+    return;
+  }
+
+  const validItems = adminOrderDraftItems
+    .filter(it => (it.nome || "").trim().length > 0 && Number(it.quantidade) > 0)
+    .map(it => ({
+      id: it.id || "",
+      nome: it.nome.trim(),
+      cor: (it.cor || "Padrão").trim(),
+      ano: it.ano || "2025/2025",
+      quantidade: Number(it.quantidade) || 1,
+      precoUnitario: Number(it.precoUnitario) || 0,
+      precoParaFaturar: it.precoParaFaturar || null,
+      foto: it.foto || ""
+    }));
+
+  if (validItems.length === 0) {
+    alert("Adicione pelo menos uma moto válida ao pedido.");
+    return;
+  }
+
+  let cidade = cidadeUfRaw;
+  let uf = "";
+  if (cidadeUfRaw.includes("-")) {
+    const parts = cidadeUfRaw.split("-");
+    uf = parts.pop().trim().toUpperCase().slice(0, 2);
+    cidade = parts.join("-").trim();
+  }
+
+  const totalUnits = validItems.reduce((s, i) => s + i.quantidade, 0);
+  const totalValor = validItems.reduce((s, i) => s + (i.quantidade * i.precoUnitario), 0);
+
+  if (editId) {
+    const idx = state.orders.findIndex(o => o.id === editId);
+    if (idx > -1) {
+      const existing = normalizeOrder(state.orders[idx]);
+      const updated = normalizeOrder({
+        ...existing,
+        dataPedido,
+        status: statusComercial,
+        lojista: {
+          ...existing.lojista,
+          nome: lojaNome,
+          responsavel,
+          telefone,
+          cidade,
+          uf,
+          observacoes: obs
+        },
+        pagamento: {
+          momento: pagMomento,
+          faturamento: pagFaturamento,
+          status: pagStatus
+        },
+        itens: validItems,
+        totalUnits,
+        totalValor
+      });
+      state.orders[idx] = updated;
+      Storage.saveOrders(state.orders);
+      if (typeof SupabaseDB !== "undefined") {
+        SupabaseDB.updateOrder(updated, true);
+      }
+      showToast(`Pedido #${updated.id} atualizado!`);
+    }
+  } else {
+    const orderId = "PED-" + Math.floor(10000 + Math.random() * 90000);
+    const newOrder = normalizeOrder({
+      id: orderId,
+      data: new Date().toISOString(),
+      dataPedido,
+      status: statusComercial,
+      lojista: {
+        nome: lojaNome,
+        responsavel,
+        cnpj: "",
+        telefone,
+        cidade,
+        uf,
+        observacoes: obs
+      },
+      pagamento: {
+        momento: pagMomento,
+        faturamento: pagFaturamento,
+        status: pagStatus
+      },
+      entrega: {
+        status: "Aguardando entrega",
+        lojaOrigem: "",
+        dataRecebimento: "",
+        dataEntregaPrevista: "",
+        dataEntregue: "",
+        chassiUltimos5: "",
+        placa: "",
+        unidades: [],
+        extrasDia: [],
+        observacoes: ""
+      },
+      itens: validItems,
+      totalUnits,
+      totalValor
+    });
+
+    state.orders.unshift(newOrder);
+    Storage.saveOrders(state.orders);
+    if (typeof SupabaseDB !== "undefined") {
+      SupabaseDB.saveOrder(newOrder);
+    }
+    showToast(`Pedido #${newOrder.id} cadastrado e enviado para Entregas!`);
+  }
+
+  closeAdminOrderModal();
+  renderAdminPedidos();
+  renderAdminEntregas();
+  renderAdminRelatorios();
+}
+
+// ============================================================================
+// ÁREA DE ENTREGAS (CHASSI, PLACA, LOJA COMPRADA, DATAS E CONFERÊNCIA NO DIA)
+// ============================================================================
+function renderAdminEntregas() {
+  const container = document.getElementById("adminEntregasContainer");
+  if (!container) return;
+
+  state.orders = (state.orders || []).map(normalizeOrder);
+  const activeOrders = state.orders.filter(o => o.status !== "Cancelado");
+
+  // KPIs
+  const aguardando = activeOrders.filter(o => o.entrega.status === "Aguardando entrega").length;
+  const entregues = activeOrders.filter(o => o.entrega.status === "Entregue").length;
+  const comprouMais = activeOrders.filter(o => o.entrega.status === "Comprou mais no dia").length;
+  const pagPendente = activeOrders.filter(o => (o.pagamento?.status || "Pendente") === "Pendente").length;
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setText("adminTotalEntregasBadge", aguardando + comprouMais + entregues);
+  setText("kpiEntregasAguardando", aguardando);
+  setText("kpiEntregasConcluidas", entregues);
+  setText("kpiEntregasExtras", comprouMais);
+  setText("kpiEntregasPagPendente", pagPendente);
+
+  const searchEl = document.getElementById("adminSearchEntrega");
+  const filterEntEl = document.getElementById("adminFilterStatusEntrega");
+  const filterPagEl = document.getElementById("adminFilterPagamentoEntrega");
+
+  const query = searchEl ? searchEl.value.trim().toLowerCase() : "";
+  const filterEnt = filterEntEl ? filterEntEl.value : "todos";
+  const filterPag = filterPagEl ? filterPagEl.value : "todos";
+
+  let list = activeOrders;
+  if (filterEnt !== "todos") {
+    list = list.filter(o => o.entrega.status === filterEnt);
+  }
+  if (filterPag !== "todos") {
+    list = list.filter(o => (o.pagamento?.status || "Pendente") === filterPag);
+  }
+  if (query) {
+    list = list.filter(o => {
+      const unitsStr = (o.entrega.unidades || []).map(u => `${u.chassi5} ${u.placa}`).join(" ").toLowerCase();
+      return (
+        (o.id || "").toLowerCase().includes(query) ||
+        (o.lojista.nome || "").toLowerCase().includes(query) ||
+        (o.entrega.lojaOrigem || "").toLowerCase().includes(query) ||
+        (o.entrega.chassiUltimos5 || "").toLowerCase().includes(query) ||
+        (o.entrega.placa || "").toLowerCase().includes(query) ||
+        unitsStr.includes(query)
+      );
+    });
+  }
+
+  if (list.length === 0) {
+    container.innerHTML = `
+      <div class="bg-white p-10 text-center rounded-2xl border border-slate-200">
+        <i data-lucide="truck" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+        <h4 class="text-sm font-bold text-slate-700">Nenhuma entrega encontrada</h4>
+        <p class="text-xs text-slate-400 mt-1">Os pedidos cadastrados aparecem automaticamente aqui para controle no dia da entrega.</p>
+      </div>
+    `;
+    lucide.createIcons();
+    return;
+  }
+
+  container.innerHTML = list.map(order => {
+    const ent = order.entrega || {};
+    const pag = order.pagamento || {};
+    const allItems = getOrderAllItems(order);
+    const totalUn = getOrderCombinedUnits(order);
+    const isEntregue = ent.status === "Entregue";
+    const isPagFinalizado = pag.status === "Finalizado";
+
+    const unidadesInfo = (ent.unidades && ent.unidades.length > 0)
+      ? ent.unidades.filter(u => u.chassi5 || u.placa).map((u, i) => `
+          <span class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px]">
+            <strong class="text-slate-700">#${i + 1}</strong>
+            ${u.chassi5 ? `<span class="font-mono text-slate-900">Chassi: ...${escapeHtml(u.chassi5)}</span>` : ""}
+            ${u.placa ? `<span class="font-mono text-red-700 font-bold">Placa: ${escapeHtml(u.placa)}</span>` : ""}
+          </span>
+        `).join("")
+      : "";
+
+    return `
+      <div class="bg-white rounded-2xl border ${isEntregue ? "border-emerald-200" : "border-slate-200"} p-4 sm:p-5 shadow-xs space-y-3.5">
+        <!-- Cabeçalho Entrega -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono font-black text-slate-900 text-sm sm:text-base">#${escapeHtml(order.id)}</span>
+            <span class="font-bold text-slate-900 text-sm">${escapeHtml(order.lojista.nome)}</span>
+            ${getDeliveryStatusBadgeHtml(ent.status)}
+          </div>
+          <span class="text-xs text-slate-500">Pedido: <strong class="text-slate-800">${formatDateBR(order.dataPedido)}</strong></span>
+        </div>
+
+        <!-- Motos e Quantidades -->
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <span class="font-bold text-slate-700 mr-1">${totalUn} moto(s):</span>
+          ${allItems.map(it => `
+            <span class="px-2 py-0.5 rounded-md ${it.isExtra ? "bg-blue-50 text-blue-800 border border-blue-200" : "bg-slate-100 text-slate-800"} font-medium">
+              ${it.quantidade}x ${escapeHtml(it.nome)} (${escapeHtml(it.cor || "Padrão")})${it.isExtra ? " +Extra" : ""}
+            </span>
+          `).join("")}
+        </div>
+
+        <!-- Dados de Compra, Datas, Chassi e Placa -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+          <div>
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Loja que foi comprado</span>
+            <span class="font-semibold text-slate-800">${ent.lojaOrigem ? escapeHtml(ent.lojaOrigem) : '<span class="text-amber-600">Não informado</span>'}</span>
+          </div>
+          <div>
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Data que recebemos</span>
+            <span class="font-semibold text-slate-800">${formatDateBR(ent.dataRecebimento)}</span>
+          </div>
+          <div>
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Data que vamos entregar</span>
+            <span class="font-semibold text-slate-800">${formatDateBR(ent.dataEntregaPrevista)}</span>
+          </div>
+          <div>
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Pagamento</span>
+            ${getPaymentBadgesHtml(order)}
+          </div>
+        </div>
+
+        ${unidadesInfo ? `
+          <div class="flex flex-wrap gap-1.5">${unidadesInfo}</div>
+        ` : (ent.chassiUltimos5 || ent.placa ? `
+          <div class="text-xs text-slate-700 flex flex-wrap gap-3">
+            ${ent.chassiUltimos5 ? `<span>Chassi (5 últ.): <strong class="font-mono">${escapeHtml(ent.chassiUltimos5)}</strong></span>` : ""}
+            ${ent.placa ? `<span>Placa: <strong class="font-mono text-red-700">${escapeHtml(ent.placa)}</strong></span>` : ""}
+          </div>
+        ` : "")}
+
+        ${ent.dataEntregue ? `
+          <div class="text-xs text-emerald-700 font-semibold">
+            Entregue em: <strong>${formatDateBR(ent.dataEntregue)}</strong>
+          </div>
+        ` : ""}
+
+        ${ent.observacoes ? `
+          <div class="text-xs bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-slate-700">
+            <strong>Obs. Entrega:</strong> ${escapeHtml(ent.observacoes)}
+          </div>
+        ` : ""}
+
+        <!-- Ações Rápidas do Dia da Entrega -->
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          <button onclick="openAdminEntregaModal('${order.id}')" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>Chassi / Placa / Datas</span>
+          </button>
+
+          ${!isEntregue ? `
+            <button onclick="quickMarkDelivered('${order.id}')" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition">
+              <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+              <span>Marcar Entregue</span>
+            </button>
+          ` : `
+            <button onclick="quickResetDelivery('${order.id}')" class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold rounded-xl inline-flex items-center gap-1 transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>Reabrir Entrega</span>
+            </button>
+          `}
+
+          <button onclick="openAdminEntregaModal('${order.id}', true)" class="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+            <span>Comprou Mais no Dia</span>
+          </button>
+
+          <button onclick="quickTogglePaymentStatus('${order.id}')" class="px-3 py-2 ${isPagFinalizado ? "bg-slate-100 hover:bg-slate-200 text-slate-700" : "bg-red-50 hover:bg-red-100 text-red-700 border border-red-200"} text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition">
+            <i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i>
+            <span>${isPagFinalizado ? "Marcar Pag. Pendente" : "Finalizar Pagamento"}</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  lucide.createIcons();
+}
+
+function quickMarkDelivered(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+  order.entrega.status = "Entregue";
+  if (!order.entrega.dataEntregue) order.entrega.dataEntregue = getTodayISO();
+  Storage.saveOrders(state.orders);
+  if (typeof SupabaseDB !== "undefined") SupabaseDB.updateOrder(order, false);
+  showToast(`Entrega #${orderId} marcada como Entregue!`);
+  renderAdminEntregas();
+  renderAdminPedidos();
+  renderAdminRelatorios();
+}
+
+function quickResetDelivery(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+  order.entrega.status = "Aguardando entrega";
+  Storage.saveOrders(state.orders);
+  if (typeof SupabaseDB !== "undefined") SupabaseDB.updateOrder(order, false);
+  showToast(`Entrega #${orderId} reaberta.`);
+  renderAdminEntregas();
+  renderAdminPedidos();
+  renderAdminRelatorios();
+}
+
+function quickTogglePaymentStatus(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+  const current = order.pagamento?.status || "Pendente";
+  order.pagamento.status = current === "Finalizado" ? "Pendente" : "Finalizado";
+  Storage.saveOrders(state.orders);
+  if (typeof SupabaseDB !== "undefined") SupabaseDB.updateOrder(order, false);
+  showToast(`Pagamento de #${orderId}: ${order.pagamento.status === "Finalizado" ? "Tudo finalizado" : "Ficou pendente"}`);
+  renderAdminEntregas();
+  renderAdminPedidos();
+  renderAdminRelatorios();
+}
+
+// Modal de Conferência e Dados da Entrega
+let entregaDraftExtras = [];
+
+function openAdminEntregaModal(orderId, forceComprouMais = false) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+  const normalized = normalizeOrder(order);
+
+  const modal = document.getElementById("modalAdminEntrega");
+  document.getElementById("entregaOrderId").value = normalized.id;
+  document.getElementById("modalAdminEntregaTitle").textContent = `Entrega #${normalized.id} • ${normalized.lojista.nome}`;
+
+  const resumoEl = document.getElementById("entregaPedidoResumo");
+  resumoEl.innerHTML = `
+    <div class="flex flex-wrap justify-between gap-2">
+      <span><strong>Cliente/Loja:</strong> ${escapeHtml(normalized.lojista.nome)}</span>
+      <span><strong>Data Pedido:</strong> ${formatDateBR(normalized.dataPedido)}</span>
+    </div>
+    <div class="text-slate-600 mt-1">
+      <strong>Motos (${normalized.totalUnits} un.):</strong>
+      ${normalized.itens.map(i => `${i.quantidade}x ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})`).join(" • ")}
+    </div>
+  `;
+
+  document.getElementById("entregaLojaOrigem").value = normalized.entrega.lojaOrigem || "";
+  document.getElementById("entregaDataRecebimento").value = normalized.entrega.dataRecebimento || "";
+  document.getElementById("entregaDataPrevista").value = normalized.entrega.dataEntregaPrevista || "";
+  document.getElementById("entregaDataEntregue").value = normalized.entrega.dataEntregue || "";
+  document.getElementById("entregaObservacoes").value = normalized.entrega.observacoes || "";
+
+  const statusSel = document.getElementById("entregaStatusSelect");
+  statusSel.value = forceComprouMais ? "Comprou mais no dia" : (normalized.entrega.status || "Aguardando entrega");
+
+  document.getElementById("entregaPagStatus").value = normalized.pagamento.status || "Pendente";
+  document.getElementById("entregaPagMomento").value = normalized.pagamento.momento || "Na entrega";
+  document.getElementById("entregaPagFaturamento").value = normalized.pagamento.faturamento || "Pra faturar";
+
+  // Monta linhas de Chassi (5 últimos) + Placa por unidade
+  renderEntregaUnidadesRows(normalized);
+
+  // Monta extras do dia
+  entregaDraftExtras = (normalized.entrega.extrasDia || []).map(x => ({ ...x }));
+  if (forceComprouMais && entregaDraftExtras.length === 0) {
+    entregaDraftExtras.push(createEmptyOrderItemDraft());
+  }
+  toggleEntregaExtrasSection();
+  renderEntregaExtraRows();
+
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  lucide.createIcons();
+}
+
+function closeAdminEntregaModal() {
+  const modal = document.getElementById("modalAdminEntrega");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+function renderEntregaUnidadesRows(order) {
+  const container = document.getElementById("entregaUnidadesList");
+  if (!container) return;
+
+  const savedUnits = Array.isArray(order.entrega?.unidades) ? order.entrega.unidades : [];
+  const expanded = [];
+  (order.itens || []).forEach(it => {
+    const qty = Math.max(1, Number(it.quantidade) || 1);
+    for (let i = 0; i < qty; i++) {
+      expanded.push({ modelo: it.nome, cor: it.cor || "Padrão" });
+    }
+  });
+  if (expanded.length === 0) {
+    expanded.push({ modelo: "Motocicleta", cor: "Padrão" });
+  }
+
+  container.innerHTML = expanded.map((unit, idx) => {
+    const prev = savedUnits[idx] || {};
+    const fallbackChassi = idx === 0 && !prev.chassi5 ? (order.entrega?.chassiUltimos5 || "") : "";
+    const fallbackPlaca = idx === 0 && !prev.placa ? (order.entrega?.placa || "") : "";
+    return `
+      <div class="bg-white p-3 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center" data-unit-row="${idx}">
+        <div class="sm:col-span-5">
+          <span class="text-[10px] font-bold uppercase text-slate-400 block">Moto #${idx + 1}</span>
+          <span class="text-xs font-bold text-slate-800">${escapeHtml(unit.modelo)}</span>
+          <span class="text-[11px] text-slate-500 block">Cor: ${escapeHtml(unit.cor)}</span>
+          <input type="hidden" class="entrega-unit-modelo" value="${escapeHtml(unit.modelo)}">
+          <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(unit.cor)}">
+        </div>
+        <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">5 últimos nº Chassi</label>
+          <input type="text" maxlength="5" placeholder="Ex: 12345" value="${escapeHtml(prev.chassi5 || fallbackChassi)}" oninput="this.value = this.value.toUpperCase()" class="entrega-unit-chassi w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
+        </div>
+        <div class="sm:col-span-4">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Placa da Moto</label>
+          <input type="text" maxlength="8" placeholder="Ex: ABC1D23 (ou 0KM)" value="${escapeHtml(prev.placa || fallbackPlaca)}" oninput="this.value = this.value.toUpperCase()" class="entrega-unit-placa w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function toggleEntregaExtrasSection() {
+  const status = document.getElementById("entregaStatusSelect").value;
+  const sec = document.getElementById("entregaExtrasSection");
+  const dataEntEl = document.getElementById("entregaDataEntregue");
+
+  if (status === "Entregue" && dataEntEl && !dataEntEl.value) {
+    dataEntEl.value = getTodayISO();
+  }
+
+  if (status === "Comprou mais no dia") {
+    sec.classList.remove("hidden");
+    if (entregaDraftExtras.length === 0) {
+      entregaDraftExtras.push(createEmptyOrderItemDraft());
+      renderEntregaExtraRows();
+    }
+  } else {
+    sec.classList.add("hidden");
+  }
+}
+
+function addEntregaExtraRow() {
+  entregaDraftExtras.push(createEmptyOrderItemDraft());
+  renderEntregaExtraRows();
+}
+
+function removeEntregaExtraRow(idx) {
+  entregaDraftExtras.splice(idx, 1);
+  renderEntregaExtraRows();
+}
+
+function updateEntregaExtraField(idx, field, value) {
+  const row = entregaDraftExtras[idx];
+  if (!row) return;
+  if (field === "motoSelect") {
+    const found = state.motos.find(m => m.id === value);
+    if (found) {
+      row.id = found.id;
+      row.nome = found.nome;
+      row.precoUnitario = Number(found.precoFaturado) || 0;
+      if (found.cores && found.cores[0]) row.cor = found.cores[0];
+    } else if (value === "__custom__") {
+      row.id = "";
+      row.nome = "";
+    }
+    renderEntregaExtraRows();
+    return;
+  }
+  if (field === "quantidade") {
+    row.quantidade = Math.max(1, parseInt(value, 10) || 1);
+  } else if (field === "precoUnitario") {
+    row.precoUnitario = Math.max(0, parseFloat(value) || 0);
+  } else {
+    row[field] = value;
+  }
+}
+
+function renderEntregaExtraRows() {
+  const container = document.getElementById("entregaExtrasList");
+  if (!container) return;
+
+  if (entregaDraftExtras.length === 0) {
+    container.innerHTML = `<p class="text-[11px] text-slate-500">Nenhuma moto extra adicionada ainda.</p>`;
+    return;
+  }
+
+  container.innerHTML = entregaDraftExtras.map((item, idx) => {
+    const matched = state.motos.find(m => m.id === item.id || m.nome === item.nome);
+    const isCustom = !matched;
+    return `
+      <div class="bg-white p-2.5 rounded-xl border border-blue-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+        <div class="sm:col-span-5">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Modelo Extra</label>
+          <select onchange="updateEntregaExtraField(${idx}, 'motoSelect', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            ${state.motos.map(m => `<option value="${escapeHtml(m.id)}" ${matched && matched.id === m.id ? "selected" : ""}>${escapeHtml(m.nome)}</option>`).join("")}
+            <option value="__custom__" ${isCustom ? "selected" : ""}>Outro modelo</option>
+          </select>
+          ${isCustom ? `<input type="text" placeholder="Nome do modelo" value="${escapeHtml(item.nome)}" oninput="updateEntregaExtraField(${idx}, 'nome', this.value)" class="mt-1 w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs">` : ""}
+        </div>
+        <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Cor</label>
+          <input type="text" value="${escapeHtml(item.cor)}" oninput="updateEntregaExtraField(${idx}, 'cor', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Qtd</label>
+          <input type="number" min="1" value="${item.quantidade}" oninput="updateEntregaExtraField(${idx}, 'quantidade', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold">
+        </div>
+        <div class="sm:col-span-2 flex items-center gap-1">
+          <div class="flex-1">
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Valor</label>
+            <input type="number" step="0.01" min="0" value="${item.precoUnitario}" oninput="updateEntregaExtraField(${idx}, 'precoUnitario', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono">
+          </div>
+          <button type="button" onclick="removeEntregaExtraRow(${idx})" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg" title="Remover">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  lucide.createIcons();
+}
+
+function handleSaveAdminEntrega(e) {
+  e.preventDefault();
+  const orderId = document.getElementById("entregaOrderId").value;
+  const idx = state.orders.findIndex(o => o.id === orderId);
+  if (idx === -1) return;
+
+  const order = normalizeOrder(state.orders[idx]);
+  const lojaOrigem = document.getElementById("entregaLojaOrigem").value.trim();
+  const dataRecebimento = document.getElementById("entregaDataRecebimento").value;
+  const dataEntregaPrevista = document.getElementById("entregaDataPrevista").value;
+  const dataEntregue = document.getElementById("entregaDataEntregue").value;
+  const statusEntrega = document.getElementById("entregaStatusSelect").value;
+  const pagStatus = document.getElementById("entregaPagStatus").value;
+  const pagMomento = document.getElementById("entregaPagMomento").value;
+  const pagFaturamento = document.getElementById("entregaPagFaturamento").value;
+  const observacoes = document.getElementById("entregaObservacoes").value.trim();
+
+  const unitRows = document.querySelectorAll("#entregaUnidadesList [data-unit-row]");
+  const unidades = Array.from(unitRows).map(row => ({
+    modelo: row.querySelector(".entrega-unit-modelo")?.value || "",
+    cor: row.querySelector(".entrega-unit-cor")?.value || "",
+    chassi5: (row.querySelector(".entrega-unit-chassi")?.value || "").trim().toUpperCase(),
+    placa: (row.querySelector(".entrega-unit-placa")?.value || "").trim().toUpperCase()
+  }));
+
+  const chassisList = unidades.map(u => u.chassi5).filter(Boolean);
+  const placasList = unidades.map(u => u.placa).filter(Boolean);
+
+  const validExtras = statusEntrega === "Comprou mais no dia"
+    ? entregaDraftExtras.filter(x => (x.nome || "").trim() && Number(x.quantidade) > 0).map(x => ({
+        id: x.id || "",
+        nome: x.nome.trim(),
+        cor: (x.cor || "Padrão").trim(),
+        quantidade: Number(x.quantidade) || 1,
+        precoUnitario: Number(x.precoUnitario) || 0
+      }))
+    : [];
+
+  order.pagamento = {
+    momento: pagMomento,
+    faturamento: pagFaturamento,
+    status: pagStatus
+  };
+
+  order.entrega = {
+    status: statusEntrega,
+    lojaOrigem,
+    dataRecebimento,
+    dataEntregaPrevista,
+    dataEntregue: statusEntrega === "Entregue" ? (dataEntregue || getTodayISO()) : dataEntregue,
+    chassiUltimos5: chassisList.join(", "),
+    placa: placasList.join(", "),
+    unidades,
+    extrasDia: validExtras,
+    observacoes
+  };
+
+  order.totalUnits = order.itens.reduce((total, item) => total + (Number(item.quantidade) || 0), 0)
+    + validExtras.reduce((total, item) => total + (Number(item.quantidade) || 0), 0);
+  order.totalValor = order.itens.reduce((total, item) => total + ((Number(item.quantidade) || 0) * (Number(item.precoUnitario) || 0)), 0)
+    + validExtras.reduce((total, item) => total + ((Number(item.quantidade) || 0) * (Number(item.precoUnitario) || 0)), 0);
+
+  state.orders[idx] = order;
+  Storage.saveOrders(state.orders);
+  if (typeof SupabaseDB !== "undefined") {
+    SupabaseDB.updateOrder(order, false);
+  }
+
+  closeAdminEntregaModal();
+  renderAdminEntregas();
+  renderAdminPedidos();
+  renderAdminRelatorios();
+  showToast(`Dados de entrega do pedido #${order.id} salvos!`);
+}
+
+// ============================================================================
+// RELATÓRIOS DE PEDIDOS POR NOME / LOJA, QUANTIDADE, MODELOS E CORES
+// ============================================================================
+function getFilteredReportOrders() {
+  state.orders = (state.orders || []).map(normalizeOrder);
+  const lojaQ = (document.getElementById("relatorioFiltroLoja")?.value || "").trim().toLowerCase();
+  const dataIni = document.getElementById("relatorioDataInicio")?.value || "";
+  const dataFim = document.getElementById("relatorioDataFim")?.value || "";
+  const statusFilter = document.getElementById("relatorioFiltroStatus")?.value || "todos";
+
+  return state.orders.filter(o => {
+    if (o.status === "Cancelado") return false;
+    const nomeLoja = `${o.lojista.nome} ${o.lojista.responsavel}`.toLowerCase();
+    if (lojaQ && !nomeLoja.includes(lojaQ)) return false;
+
+    const dPed = o.dataPedido || (o.data ? o.data.slice(0, 10) : "");
+    if (dataIni && dPed && dPed < dataIni) return false;
+    if (dataFim && dPed && dPed > dataFim) return false;
+
+    if (statusFilter === "pag_pendente" && (o.pagamento?.status || "Pendente") !== "Pendente") return false;
+    if (statusFilter === "pag_finalizado" && o.pagamento?.status !== "Finalizado") return false;
+    if (statusFilter === "ent_aguardando" && o.entrega?.status !== "Aguardando entrega") return false;
+    if (statusFilter === "ent_entregue" && o.entrega?.status !== "Entregue") return false;
+    if (statusFilter === "ent_comprou_mais" && o.entrega?.status !== "Comprou mais no dia") return false;
+    return true;
+  });
+}
+
+function renderAdminRelatorios() {
+  const resumoContainer = document.getElementById("relatorioResumoLojasContainer");
+  const detContainer = document.getElementById("relatorioDetalhadoContainer");
+  const datalist = document.getElementById("relatorioLojasDatalist");
+  if (!resumoContainer || !detContainer) return;
+
+  // Atualiza sugestões de lojas no datalist
+  if (datalist) {
+    const uniqueLojas = [...new Set((state.orders || []).map(o => (o.lojista?.nome || "").trim()).filter(Boolean))].sort();
+    datalist.innerHTML = uniqueLojas.map(l => `<option value="${escapeHtml(l)}">`).join("");
+  }
+
+  const list = getFilteredReportOrders();
+  const totalPedidos = list.length;
+  const totalMotos = list.reduce((s, o) => s + getOrderCombinedUnits(o), 0);
+  const totalValor = list.reduce((s, o) => s + getOrderCombinedValor(o), 0);
+
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = v;
+  };
+  setTxt("relatorioTotalPedidos", totalPedidos);
+  setTxt("relatorioTotalMotos", totalMotos);
+  setTxt("relatorioTotalValor", formatMoney(totalValor));
+
+  if (list.length === 0) {
+    resumoContainer.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">Nenhum registro encontrado para os filtros selecionados.</p>`;
+    detContainer.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">Ajuste os filtros ou cadastre novos pedidos.</p>`;
+    return;
+  }
+
+  // Agrupamento por Nome / Loja
+  const byLoja = new Map();
+  list.forEach(order => {
+    const rawName = (order.lojista.nome || "Sem nome").trim();
+    const key = rawName.toLowerCase();
+    if (!byLoja.has(key)) {
+      byLoja.set(key, {
+        nome: rawName,
+        pedidosCount: 0,
+        totalMotos: 0,
+        totalValor: 0,
+        pagPendentes: 0,
+        pagFinalizados: 0,
+        modelosMap: new Map()
+      });
+    }
+    const group = byLoja.get(key);
+    group.pedidosCount += 1;
+    group.totalMotos += getOrderCombinedUnits(order);
+    group.totalValor += getOrderCombinedValor(order);
+    if (order.pagamento?.status === "Finalizado") group.pagFinalizados += 1;
+    else group.pagPendentes += 1;
+
+    getOrderAllItems(order).forEach(it => {
+      const mKey = `${it.nome}|||${it.cor || "Padrão"}`;
+      const prevQty = group.modelosMap.get(mKey) || 0;
+      group.modelosMap.set(mKey, prevQty + (Number(it.quantidade) || 0));
+    });
+  });
+
+  resumoContainer.innerHTML = Array.from(byLoja.values()).map(g => {
+    const modelosBadges = Array.from(g.modelosMap.entries()).map(([k, q]) => {
+      const [modelo, cor] = k.split("|||");
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-800"><strong>${q}x</strong> ${escapeHtml(modelo)} <span class="text-slate-500">(${escapeHtml(cor)})</span></span>`;
+    }).join("");
+
+    return `
+      <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-bold text-sm text-slate-900">${escapeHtml(g.nome)}</span>
+            <span class="text-xs text-slate-500 ml-2">${g.pedidosCount} pedido(s)</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="px-2 py-0.5 rounded-md bg-red-100 text-red-800 font-bold">${g.totalMotos} moto(s)</span>
+            <span class="font-mono font-black text-slate-900">${formatMoney(g.totalValor)}</span>
+            ${g.pagPendentes > 0 ? `<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold text-[11px]">${g.pagPendentes} pag. pendente</span>` : `<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[11px]">Pagamentos finalizados</span>`}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">${modelosBadges}</div>
+      </div>
+    `;
+  }).join("");
+
+  // Detalhamento: Tabela no tablet/PC + Cards no celular
+  const desktopTable = `
+    <div class="hidden md:block overflow-x-auto">
+      <table class="w-full text-left text-xs border-collapse">
+        <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] font-bold">
+          <tr>
+            <th class="py-2.5 px-3">Data / Pedido</th>
+            <th class="py-2.5 px-3">Nome / Loja</th>
+            <th class="py-2.5 px-3">Qtd</th>
+            <th class="py-2.5 px-3">Modelos e Cores</th>
+            <th class="py-2.5 px-3">Pagamento</th>
+            <th class="py-2.5 px-3">Entrega / Chassi / Placa</th>
+            <th class="py-2.5 px-3 text-right">Valor</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          ${list.map(o => {
+            const allItems = getOrderAllItems(o);
+            const totalUn = getOrderCombinedUnits(o);
+            const totalVal = getOrderCombinedValor(o);
+            const ent = o.entrega || {};
+            return `
+              <tr class="align-top">
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <strong class="block text-slate-900">${formatDateBR(o.dataPedido)}</strong>
+                  <span class="font-mono text-[11px] text-slate-500">#${escapeHtml(o.id)}</span>
+                </td>
+                <td class="py-2.5 px-3 font-bold text-slate-900">${escapeHtml(o.lojista.nome)}</td>
+                <td class="py-2.5 px-3 font-bold text-red-600">${totalUn}</td>
+                <td class="py-2.5 px-3">
+                  ${allItems.map(i => `<div class="text-[11px]"><strong>${i.quantidade}x</strong> ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})${i.isExtra ? ' <span class="text-blue-600 font-bold">[+Dia]</span>' : ""}</div>`).join("")}
+                </td>
+                <td class="py-2.5 px-3 space-y-1">${getPaymentBadgesHtml(o)}</td>
+                <td class="py-2.5 px-3 text-[11px] space-y-0.5">
+                  <div>${getDeliveryStatusBadgeHtml(ent.status)}</div>
+                  ${ent.lojaOrigem ? `<div>Compra: <strong>${escapeHtml(ent.lojaOrigem)}</strong></div>` : ""}
+                  ${ent.chassiUltimos5 ? `<div>Chassi: <strong class="font-mono">${escapeHtml(ent.chassiUltimos5)}</strong></div>` : ""}
+                  ${ent.placa ? `<div>Placa: <strong class="font-mono">${escapeHtml(ent.placa)}</strong></div>` : ""}
+                  ${ent.dataRecebimento || ent.dataEntregaPrevista ? `<div>Rec: ${formatDateBR(ent.dataRecebimento)} • Ent: ${formatDateBR(ent.dataEntregaPrevista)}</div>` : ""}
+                </td>
+                <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">${formatMoney(totalVal)}</td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  const mobileCards = `
+    <div class="md:hidden space-y-3">
+      ${list.map(o => {
+        const allItems = getOrderAllItems(o);
+        const totalUn = getOrderCombinedUnits(o);
+        const totalVal = getOrderCombinedValor(o);
+        const ent = o.entrega || {};
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2 text-xs">
+            <div class="flex justify-between items-center">
+              <strong class="text-slate-900">${escapeHtml(o.lojista.nome)}</strong>
+              <span class="font-mono text-[11px] text-slate-500">${formatDateBR(o.dataPedido)}</span>
+            </div>
+            <div class="space-y-0.5 text-slate-700">
+              ${allItems.map(i => `<div><strong>${i.quantidade}x</strong> ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})${i.isExtra ? " [+Extra]" : ""}</div>`).join("")}
+            </div>
+            <div class="flex flex-wrap gap-1.5">${getPaymentBadgesHtml(o)} ${getDeliveryStatusBadgeHtml(ent.status)}</div>
+            ${ent.chassiUltimos5 || ent.placa || ent.lojaOrigem ? `
+              <div class="text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                ${ent.lojaOrigem ? `Compra: ${escapeHtml(ent.lojaOrigem)} • ` : ""}
+                ${ent.chassiUltimos5 ? `Chassi: ${escapeHtml(ent.chassiUltimos5)} • ` : ""}
+                ${ent.placa ? `Placa: ${escapeHtml(ent.placa)}` : ""}
+              </div>
+            ` : ""}
+            <div class="flex justify-between pt-1 border-t border-slate-100 font-bold">
+              <span>${totalUn} moto(s)</span>
+              <span class="text-red-600 font-mono">${formatMoney(totalVal)}</span>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+
+  detContainer.innerHTML = desktopTable + mobileCards;
+}
+
+function exportReportCSV() {
+  const list = getFilteredReportOrders();
+  if (list.length === 0) {
+    showToast("Não há dados no relatório para exportar.");
+    return;
+  }
+
+  const csvCell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const headers = [
+    "Codigo Pedido",
+    "Data Pedido",
+    "Nome ou Loja",
+    "Qtd Total Motos",
+    "Modelos e Cores",
+    "Pagamento Momento",
+    "Pagamento Faturamento",
+    "Situacao Pagamento",
+    "Status Entrega",
+    "Loja Comprada",
+    "Chassi (5 ultimos)",
+    "Placa",
+    "Data Recebimento",
+    "Data Entrega Prevista",
+    "Data Entregue",
+    "Valor Total"
+  ];
+
+  const rows = list.map(o => {
+    const allItems = getOrderAllItems(o);
+    const modelosCores = allItems.map(i => `${i.quantidade}x ${i.nome} (${i.cor || "Padrao"})${i.isExtra ? " [Extra]" : ""}`).join(" | ");
+    const ent = o.entrega || {};
+    const pag = o.pagamento || {};
+    return [
+      o.id,
+      formatDateBR(o.dataPedido),
+      o.lojista.nome,
+      getOrderCombinedUnits(o),
+      modelosCores,
+      getPaymentMomentLabel(pag.momento),
+      pag.faturamento || "Pra faturar",
+      pag.status === "Finalizado" ? "Tudo finalizado" : "Ficou pendente",
+      ent.status || "Aguardando entrega",
+      ent.lojaOrigem || "",
+      ent.chassiUltimos5 || "",
+      ent.placa || "",
+      formatDateBR(ent.dataRecebimento),
+      formatDateBR(ent.dataEntregaPrevista),
+      formatDateBR(ent.dataEntregue),
+      getOrderCombinedValor(o).toFixed(2).replace(".", ",")
+    ].map(csvCell).join(";");
+  });
+
+  const csvContent = "\uFEFF" + [headers.map(csvCell).join(";"), ...rows].join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `relatorio_pedidos_${getTodayISO()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("Relatório CSV exportado!");
+}
+
+function printAdminReport() {
+  document.body.classList.add("printing-report");
+  window.print();
+  setTimeout(() => {
+    document.body.classList.remove("printing-report");
+  }, 500);
 }
 
 // ============================================================================
@@ -1777,10 +3167,14 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnCloseAdminAuth").addEventListener("click", closeAdminAuth);
   document.getElementById("formAdminAuth").addEventListener("submit", handleAdminLogin);
   document.getElementById("btnCloseAdminPanel").addEventListener("click", closeAdminPanel);
+  const btnCloseAdminMobile = document.getElementById("btnCloseAdminPanelMobile");
+  if (btnCloseAdminMobile) btnCloseAdminMobile.addEventListener("click", closeAdminPanel);
 
   // Abas Admin
   document.getElementById("adminTabMotos").addEventListener("click", () => switchAdminTab("motos"));
   document.getElementById("adminTabPedidos").addEventListener("click", () => switchAdminTab("pedidos"));
+  document.getElementById("adminTabEntregas").addEventListener("click", () => switchAdminTab("entregas"));
+  document.getElementById("adminTabRelatorios").addEventListener("click", () => switchAdminTab("relatorios"));
   document.getElementById("adminTabConfig").addEventListener("click", () => switchAdminTab("config"));
 
   // Gestão Motos Admin
@@ -1791,6 +3185,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Gestão Pedidos Admin
   document.getElementById("adminFilterStatusPedido").addEventListener("change", renderAdminPedidos);
+  document.getElementById("adminFilterPagamentoPedido").addEventListener("change", renderAdminPedidos);
+  document.getElementById("adminSearchPedido").addEventListener("input", renderAdminPedidos);
+  document.getElementById("btnAdminNewOrder").addEventListener("click", () => openAdminOrderModal());
+  document.getElementById("btnCloseAdminOrder").addEventListener("click", closeAdminOrderModal);
+  document.getElementById("btnCancelAdminOrder").addEventListener("click", closeAdminOrderModal);
+  document.getElementById("btnAddOrderItemRow").addEventListener("click", addAdminOrderItemRow);
+  document.getElementById("formAdminOrder").addEventListener("submit", handleSaveAdminOrder);
+
+  // Gestão Entregas Admin
+  document.getElementById("adminSearchEntrega").addEventListener("input", renderAdminEntregas);
+  document.getElementById("adminFilterStatusEntrega").addEventListener("change", renderAdminEntregas);
+  document.getElementById("adminFilterPagamentoEntrega").addEventListener("change", renderAdminEntregas);
+  document.getElementById("btnCloseAdminEntrega").addEventListener("click", closeAdminEntregaModal);
+  document.getElementById("btnCancelAdminEntrega").addEventListener("click", closeAdminEntregaModal);
+  document.getElementById("entregaStatusSelect").addEventListener("change", toggleEntregaExtrasSection);
+  document.getElementById("btnAddEntregaExtraRow").addEventListener("click", addEntregaExtraRow);
+  document.getElementById("formAdminEntrega").addEventListener("submit", handleSaveAdminEntrega);
+
+  // Relatórios Admin
+  document.getElementById("relatorioFiltroLoja").addEventListener("input", renderAdminRelatorios);
+  document.getElementById("relatorioDataInicio").addEventListener("change", renderAdminRelatorios);
+  document.getElementById("relatorioDataFim").addEventListener("change", renderAdminRelatorios);
+  document.getElementById("relatorioFiltroStatus").addEventListener("change", renderAdminRelatorios);
+  document.getElementById("btnExportReportCSV").addEventListener("click", exportReportCSV);
+  document.getElementById("btnPrintReport").addEventListener("click", printAdminReport);
+  window.addEventListener("afterprint", () => {
+    document.body.classList.remove("printing-report");
+  });
 
   // Config & Backup Admin
   document.getElementById("formAdminConfig").addEventListener("submit", handleSaveConfig);
