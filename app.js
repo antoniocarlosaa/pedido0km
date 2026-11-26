@@ -346,6 +346,27 @@ const formatMoney = (val) => {
   });
 };
 
+function parsePriceInput(value) {
+  let normalized = String(value || "").trim().replace(/[^\d,.-]/g, "");
+  if (!normalized) return NaN;
+
+  if (normalized.includes(",")) {
+    normalized = normalized.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(normalized)) {
+    normalized = normalized.replace(/\./g, "");
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+function formatPriceInput(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed)
+    ? parsed.toLocaleString("pt-BR", { maximumFractionDigits: 2 })
+    : "";
+}
+
 // Badge de disponibilidade
 const getAvailabilityBadge = (status) => {
   switch (status) {
@@ -1248,8 +1269,8 @@ function openEditMotoModal(motoId = null) {
     document.getElementById("editMotoAno").value = moto.ano;
     document.getElementById("editMotoCilindrada").value = moto.cilindrada;
     document.getElementById("editMotoDisponibilidade").value = moto.disponibilidade;
-    document.getElementById("editMotoPrecoParaFaturar").value = moto.precoParaFaturar;
-    document.getElementById("editMotoPrecoFaturado").value = moto.precoFaturado;
+    document.getElementById("editMotoPrecoParaFaturar").value = formatPriceInput(moto.precoParaFaturar);
+    document.getElementById("editMotoPrecoFaturado").value = formatPriceInput(moto.precoFaturado);
     document.getElementById("editMotoDestaque").checked = !!moto.destaque;
     document.getElementById("editMotoCores").value = moto.cores ? moto.cores.join(", ") : "";
 
@@ -1407,8 +1428,12 @@ async function handleSaveMoto(e) {
   const ano = document.getElementById("editMotoAno").value.trim();
   const cilindrada = document.getElementById("editMotoCilindrada").value.trim();
   const disponibilidade = document.getElementById("editMotoDisponibilidade").value;
-  const precoParaFaturar = parseFloat(document.getElementById("editMotoPrecoParaFaturar").value) || 0;
-  const precoFaturado = parseFloat(document.getElementById("editMotoPrecoFaturado").value) || 0;
+  const precoParaFaturar = parsePriceInput(document.getElementById("editMotoPrecoParaFaturar").value);
+  const precoFaturado = parsePriceInput(document.getElementById("editMotoPrecoFaturado").value);
+  if (!Number.isFinite(precoParaFaturar) || !Number.isFinite(precoFaturado) || precoParaFaturar < 0 || precoFaturado < 0) {
+    alert("Informe preços válidos, por exemplo: 14.500 ou 14.500,50.");
+    return;
+  }
   const destaque = document.getElementById("editMotoDestaque").checked;
   const coresRaw = document.getElementById("editMotoCores").value;
 
