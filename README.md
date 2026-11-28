@@ -94,6 +94,13 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Importar dados via JSON.
   - Restaurar modelos originais de fábrica em 1 clique.
 
+### 8. Controle de Estoque por Unidade e Documentos
+- Aba administrativa **Unidades** para registrar cada moto comprada, com modelo, cor, ano, chassi, placa, dados da nota/concessionária, datas de faturamento e recebimento, cliente/loja de destino e datas de venda/entrega.
+- Anexos de NF e CRLV em PDF ou imagem, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
+- Indicadores de estoque/documentos e pedidos recebidos. O cadastro detalhado fica fora do catálogo público.
+- Consulta pública por placa ou pelos últimos 5 caracteres do chassi. Ela não retorna comprador, loja, valores ou outros dados comerciais; os documentos são servidos por links assinados com validade de 5 minutos.
+- Os backups JSON incluem também os registros locais das unidades. No modo local, anexos ficam no armazenamento local do navegador; para compartilhar os dados entre usuários, configure o backend em nuvem.
+
 ---
 
 ## 🛠️ Como Subir para o Git, Supabase e Vercel
@@ -120,6 +127,15 @@ git push -u origin main
    - Copie a **anon public key** (`eyJ...`).
 5. No catálogo (pelo navegador), abra o **Painel Admin > Ajustes & Backup**, cole essas duas chaves e clique em **Salvar Configurações**.
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
+
+Para habilitar o controle seguro das unidades e a consulta de documentos em produção:
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar a tabela `unidades_motos` e o bucket privado `documentos-motos`.
+2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor.
+3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
+
+No primeiro acesso administrativo, altere a senha local em **Ajustes** para o mesmo valor forte de `ADMIN_PIN`. Essa senha local é usada para entrar na interface; a API também confere o segredo no servidor antes de ler ou gravar os dados internos.
+
+O endpoint de documentos funciona por meio de `/api/unidades` (Vercel Functions). Sem essas variáveis, a consulta pública em produção e a sincronização em nuvem das unidades informam que o serviço não está configurado; no modo local, os registros permanecem no navegador atual.
 
 ### 3. Deploy na Vercel
 1. Acesse [vercel.com](https://vercel.com) e clique em **"Add New > Project"**.

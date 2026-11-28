@@ -289,6 +289,27 @@ const SupabaseDB = {
     return uploadedPhotos;
   },
 
+  async uploadPrivateDocument(unitId, kind, file) {
+    const response = await fetch(file.data);
+    const blob = await response.blob();
+    const uploadResponse = await fetch("/api/unidades?upload=1", {
+      method: "POST",
+      headers: {
+        "Content-Type": file.type,
+        "x-admin-pin": state.adminPin,
+        "x-unit-id": unitId,
+        "x-document-kind": kind
+      },
+      body: blob
+    });
+    if (!uploadResponse.ok) {
+      const result = await uploadResponse.json().catch(() => ({}));
+      throw new Error(result.error || `Falha no envio do documento (${uploadResponse.status}).`);
+    }
+    const result = await uploadResponse.json();
+    return result.path;
+  },
+
   // Monta payload do pedido para o Supabase
   _buildOrderPayload(order) {
     const pag = order.pagamento || {};

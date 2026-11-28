@@ -298,6 +298,13 @@ const Storage = {
   saveOrders(orders) {
     localStorage.setItem("b2b_catalogo_orders", JSON.stringify(orders));
   },
+  getUnidades() {
+    const data = localStorage.getItem("b2b_catalogo_unidades");
+    return data ? JSON.parse(data) : [];
+  },
+  saveUnidades(unidades) {
+    localStorage.setItem("b2b_catalogo_unidades", JSON.stringify(unidades));
+  },
   getConfig() {
     const data = localStorage.getItem("b2b_catalogo_config");
     let parsed = {};
@@ -322,6 +329,7 @@ const Storage = {
 // ============================================================================
 let state = {
   motos: Storage.getMotos(),
+  unidades: Storage.getUnidades(),
   cart: Storage.getCart(),
   orders: Storage.getOrders(),
   config: Storage.getConfig(),
@@ -335,6 +343,7 @@ let state = {
   currentModalColor: "",
   priceModeDetailed: true, // exibe tanto preço para faturar quanto faturado
   isAdminLoggedIn: false,
+  adminPin: "",
   editingMotoPhotoList: [] // armazena as até 6 fotos durante o modal de edição
 };
 
@@ -459,14 +468,14 @@ function renderCatalog() {
 
     // Duas partes de preço: Preço para faturar e Preço faturado
     const priceDisplayHtml = `
-      <div class="mt-3 pt-3 border-t border-slate-100 flex flex-col gap-1">
-        <div class="flex items-center justify-between text-[11px] text-slate-500">
-          <span>Preço para Faturar:</span>
-          <span class="font-mono font-semibold text-slate-700">${formatMoney(moto.precoParaFaturar)}</span>
+      <div class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
+        <div class="rounded-xl border border-blue-200 bg-blue-50 p-2.5">
+          <span class="text-[10px] font-bold uppercase tracking-wide text-blue-800 block">Preço para faturar</span>
+          <span class="font-mono text-sm sm:text-base font-extrabold text-blue-950 block mt-1">${formatMoney(moto.precoParaFaturar)}</span>
         </div>
-        <div class="flex items-baseline justify-between">
-          <span class="text-xs font-bold text-red-600 uppercase tracking-tight">Preço Faturado:</span>
-          <span class="text-lg font-display font-extrabold text-slate-900">${formatMoney(moto.precoFaturado)}</span>
+        <div class="rounded-xl border border-red-200 bg-red-50 p-2.5">
+          <span class="text-[10px] font-bold uppercase tracking-wide text-red-800 block">Preço faturado</span>
+          <span class="font-mono text-sm sm:text-base font-extrabold text-red-950 block mt-1">${formatMoney(moto.precoFaturado)}</span>
         </div>
       </div>
     `;
@@ -1067,6 +1076,7 @@ function handleAdminLogin(e) {
 
   if (inputPin === validPin) {
     state.isAdminLoggedIn = true;
+    state.adminPin = inputPin;
     closeAdminAuth();
     openAdminPanel();
     showToast("Acesso administrativo liberado!");
@@ -1086,12 +1096,17 @@ function openAdminPanel() {
 
   // Renderiza todas as visões do painel
   renderAdminMotosTable();
+  renderAdminUnidades();
   renderAdminPedidos();
   renderAdminEntregas();
   renderAdminRelatorios();
   loadAdminConfig();
   switchAdminTab("motos");
   lucide.createIcons();
+  loadCloudUnits().catch(error => {
+    console.error("Erro ao carregar unidades:", error);
+    showToast(error.message || "Não foi possível carregar as unidades.");
+  });
 }
 
 function closeAdminPanel() {
@@ -1099,12 +1114,15 @@ function closeAdminPanel() {
   drawer.classList.add("hidden");
   drawer.classList.remove("flex");
   document.body.classList.remove("overflow-hidden");
+  state.isAdminLoggedIn = false;
+  state.adminPin = "";
   renderCatalog(); // Atualiza a vitrine se houve alterações
 }
 
 function switchAdminTab(tab) {
   const tabs = {
     motos: { sec: "adminSectionMotos", btn: "adminTabMotos" },
+    unidades: { sec: "adminSectionUnidades", btn: "adminTabUnidades" },
     pedidos: { sec: "adminSectionPedidos", btn: "adminTabPedidos" },
     entregas: { sec: "adminSectionEntregas", btn: "adminTabEntregas" },
     relatorios: { sec: "adminSectionRelatorios", btn: "adminTabRelatorios" },
@@ -1125,10 +1143,284 @@ function switchAdminTab(tab) {
   if (curBtn) curBtn.classList.add("active");
 
   if (tab === "pedidos") renderAdminPedidos();
+  if (tab === "unidades") renderAdminUnidades();
   if (tab === "entregas") renderAdminEntregas();
   if (tab === "relatorios") renderAdminRelatorios();
 
   lucide.createIcons();
+}
+
+function unitStatusCount(status) {
+  return state.unidades.filter(unit => unit.status === status).length;
+}
+
+function canUseInventoryApi() {
+  return window.location.protocol === "https:" || window.location.protocol === "http:";
+}
+
+function renderAdminUnidades() {
+  const badge = document.getElementById("adminTotalUnidadesBadge");
+  const list = document.getElementById("adminUnidadesLista");
+  const kpis = document.getElementById("adminUnidadesKpis");
+  if (!list || !kpis) return;
+
+  if (badge) badge.textContent = state.unidades.length;
+  const metrics = [
+    ["Compradas", state.unidades.length, "text-slate-900"],
+    ["Recebidas", unitStatusCount("Recebida"), "text-blue-700"],
+    ["Disponíveis", unitStatusCount("Disponível"), "text-emerald-700"],
+    ["Vendidas", unitStatusCount("Vendida"), "text-amber-700"],
+    ["Entregues", unitStatusCount("Entregue"), "text-violet-700"],
+    ["Documentos pendentes", state.unidades.filter(unit =>
+      (!unit.notaFiscalPath && !unit.notaFiscalLocal) || (!unit.crlvPath && !unit.crlvLocal)
+    ).length, "text-red-700"],
+    ["Pedidos recebidos", state.orders.filter(order => order.status === "Recebido").length, "text-indigo-700"]
+  ];
+  kpis.innerHTML = metrics.map(([label, count, color]) => `
+    <div class="bg-white p-3 rounded-xl border border-slate-200">
+      <span class="block text-[10px] uppercase font-bold text-slate-500">${label}</span>
+      <span class="text-xl font-black ${color}">${count}</span>
+    </div>`).join("");
+
+  const search = (document.getElementById("adminBuscaUnidade")?.value || "").trim().toLowerCase();
+  const status = document.getElementById("adminFiltroUnidadeStatus")?.value || "todos";
+  const filtered = state.unidades.filter(unit => {
+    const text = [unit.modelo, unit.chassi, unit.placa, unit.loja, unit.cliente, unit.concessionaria].join(" ").toLowerCase();
+    return (!search || text.includes(search)) && (status === "todos" || unit.status === status);
+  });
+  if (!filtered.length) {
+    list.innerHTML = `<div class="bg-white p-6 text-center rounded-2xl border border-slate-200 text-sm text-slate-500">${state.unidades.length ? "Nenhuma unidade corresponde aos filtros." : "Nenhuma unidade cadastrada. Use “Cadastrar unidade” para registrar a primeira moto comprada."}</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(unit => {
+    const historyItems = (unit.historico || []).slice().reverse();
+    const history = historyItems.length
+      ? `<details class="mt-2 text-[11px] text-slate-500"><summary class="cursor-pointer font-semibold">Histórico de movimentações (${historyItems.length})</summary><ul class="mt-1 pl-4 list-disc">${historyItems.map(item =>
+      `<li><span class="font-semibold">${escapeHtml(item.status || "Movimentação")}</span> · ${escapeHtml(item.data || "")}${item.observacao ? ` — ${escapeHtml(item.observacao)}` : ""}</li>`
+      ).join("")}</ul></details>`
+      : `<p class="mt-2 text-[11px] text-slate-500">Sem movimentações registradas</p>`;
+    return `<article class="bg-white p-4 rounded-2xl border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center flex-wrap gap-2"><h4 class="font-bold text-slate-900">${escapeHtml(unit.modelo || "Moto")}</h4>
+            <span class="text-[10px] px-2 py-1 rounded-full bg-slate-100 font-bold">${escapeHtml(unit.status)}</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">${escapeHtml(unit.cor || "")} · ${escapeHtml(unit.ano || "")} · Placa ${escapeHtml(unit.placa || "—")}</p>
+          <p class="text-xs text-slate-600 mt-1 break-all">Chassi: ${escapeHtml(unit.chassi || "")}</p>
+          <p class="text-xs text-slate-500 mt-1">NF ${escapeHtml(unit.numeroNota || "—")} · ${escapeHtml(unit.concessionaria || "Concessionária não informada")} · ${escapeHtml(unit.cidadeCompra || "")}</p>
+          <p class="text-xs text-slate-500 mt-1">Venda: ${escapeHtml(unit.cliente || "—")} ${unit.loja ? `(${escapeHtml(unit.loja)})` : ""} · Destino: ${escapeHtml(unit.cidadeDestino || "—")}</p>
+          <div class="mt-2 flex gap-2 text-[11px]">${unit.notaFiscalPath || unit.notaFiscalLocal ? '<span class="text-emerald-700 font-semibold">NF anexada</span>' : '<span class="text-red-600 font-semibold">NF pendente</span>'}${unit.crlvPath || unit.crlvLocal ? '<span class="text-emerald-700 font-semibold">CRLV anexado</span>' : '<span class="text-red-600 font-semibold">CRLV pendente</span>'}</div>
+          ${history}
+        </div>
+        <button type="button" data-unit-id="${escapeHtml(unit.id)}" class="btnEditUnidade px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold shrink-0">Editar / movimentar</button>
+      </div>
+    </article>`;
+  }).join("");
+  lucide.createIcons();
+}
+
+function openUnidadeModal(unitId = "") {
+  const form = document.getElementById("formUnidadeMoto");
+  form.reset();
+  const unit = unitId ? state.unidades.find(item => item.id === unitId) : null;
+  document.getElementById("modalUnidadeTitulo").textContent = unit ? "Editar unidade" : "Cadastrar unidade";
+  document.getElementById("unidadeId").value = unit ? unit.id : "";
+  const modelSelect = document.getElementById("unidadeModelo");
+  modelSelect.innerHTML = `<option value="">Selecione o modelo</option>` + state.motos.map(moto =>
+    `<option value="${escapeHtml(moto.id)}">${escapeHtml(moto.nome)}</option>`
+  ).join("");
+  const fields = {
+    unidadeModelo: unit?.modeloId || "",
+    unidadeCor: unit?.cor || "",
+    unidadeAno: unit?.ano || "",
+    unidadeChassi: unit?.chassi || "",
+    unidadePlaca: unit?.placa || "",
+    unidadeStatus: unit?.status || "Comprada",
+    unidadeNota: unit?.numeroNota || "",
+    unidadeComprador: unit?.comprador || "",
+    unidadeConcessionaria: unit?.concessionaria || "",
+    unidadeCidadeCompra: unit?.cidadeCompra || "",
+    unidadeDataFaturamento: unit?.dataFaturamento || "",
+    unidadeDataRecebimento: unit?.dataRecebimento || "",
+    unidadeCliente: unit?.cliente || "",
+    unidadeLoja: unit?.loja || "",
+    unidadeCidadeDestino: unit?.cidadeDestino || "",
+    unidadeDataVenda: unit?.dataVenda || "",
+    unidadeDataEntrega: unit?.dataEntrega || ""
+  };
+  Object.entries(fields).forEach(([id, value]) => { document.getElementById(id).value = value; });
+  const modal = document.getElementById("modalUnidadeMoto");
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  lucide.createIcons();
+}
+
+function closeUnidadeModal() {
+  const modal = document.getElementById("modalUnidadeMoto");
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+function readDocumentFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    if (!(file.type === "application/pdf" || ["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+      return reject(new Error("Anexe somente PDF ou imagem."));
+    }
+    const maxSize = canUseInventoryApi() && SupabaseDB?.isReady() ? 3 * 1024 * 1024 : 1024 * 1024;
+    if (file.size > maxSize) {
+      return reject(new Error(`Cada documento deve ter até ${maxSize / (1024 * 1024)} MB neste modo.`));
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Não foi possível ler o documento selecionado."));
+    reader.onload = () => resolve({ name: file.name, type: file.type, data: reader.result });
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleSaveUnidade(event) {
+  event.preventDefault();
+  const existingId = document.getElementById("unidadeId").value;
+  const oldUnit = state.unidades.find(unit => unit.id === existingId);
+  const selectedModelId = document.getElementById("unidadeModelo").value;
+  const selectedModel = state.motos.find(moto => moto.id === selectedModelId);
+  const chassi = document.getElementById("unidadeChassi").value.replace(/[^A-Z0-9]/gi, "").toUpperCase();
+  if (state.unidades.some(unit => unit.chassi.toUpperCase() === chassi && unit.id !== existingId)) {
+    alert("Já existe uma unidade cadastrada com esse chassi.");
+    return;
+  }
+  try {
+    const invoiceFile = await readDocumentFile(document.getElementById("unidadeArquivoNota").files[0]);
+    const crlvFile = await readDocumentFile(document.getElementById("unidadeArquivoCrlv").files[0]);
+    const unit = {
+      ...(oldUnit || {}),
+      id: existingId || (window.crypto && crypto.randomUUID
+        ? crypto.randomUUID()
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, character => {
+          const random = Math.random() * 16 | 0;
+          return (character === "x" ? random : (random & 0x3 | 0x8)).toString(16);
+        })),
+      modeloId: selectedModelId,
+      modelo: selectedModel?.nome || oldUnit?.modelo || "",
+      cor: document.getElementById("unidadeCor").value.trim(),
+      ano: document.getElementById("unidadeAno").value.trim(),
+      chassi,
+      placa: document.getElementById("unidadePlaca").value.replace(/[^A-Z0-9]/gi, "").toUpperCase(),
+      status: document.getElementById("unidadeStatus").value,
+      numeroNota: document.getElementById("unidadeNota").value.trim(),
+      comprador: document.getElementById("unidadeComprador").value.trim(),
+      concessionaria: document.getElementById("unidadeConcessionaria").value.trim(),
+      cidadeCompra: document.getElementById("unidadeCidadeCompra").value.trim(),
+      dataFaturamento: document.getElementById("unidadeDataFaturamento").value,
+      dataRecebimento: document.getElementById("unidadeDataRecebimento").value,
+      cliente: document.getElementById("unidadeCliente").value.trim(),
+      loja: document.getElementById("unidadeLoja").value.trim(),
+      cidadeDestino: document.getElementById("unidadeCidadeDestino").value.trim(),
+      dataVenda: document.getElementById("unidadeDataVenda").value,
+      dataEntrega: document.getElementById("unidadeDataEntrega").value,
+      notaFiscalPath: oldUnit?.notaFiscalPath || "",
+      crlvPath: oldUnit?.crlvPath || "",
+      notaFiscalLocal: oldUnit?.notaFiscalLocal || null,
+      crlvLocal: oldUnit?.crlvLocal || null,
+      historico: oldUnit?.historico || []
+    };
+    const note = document.getElementById("unidadeObservacao").value.trim();
+    if (["Vendida", "Entregue"].includes(unit.status) && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
+      alert("Para registrar uma unidade como vendida ou entregue, informe a data da venda e o cliente ou a loja.");
+      return;
+    }
+    if (unit.status === "Entregue" && !unit.dataEntrega) {
+      alert("Informe a data da entrega para concluir a movimentação.");
+      return;
+    }
+    const movementChanged = !oldUnit
+      || oldUnit.status !== unit.status
+      || oldUnit.dataRecebimento !== unit.dataRecebimento
+      || oldUnit.dataVenda !== unit.dataVenda
+      || oldUnit.dataEntrega !== unit.dataEntrega
+      || oldUnit.cliente !== unit.cliente
+      || oldUnit.loja !== unit.loja
+      || note;
+    if (movementChanged) {
+      unit.historico.push({
+        status: unit.status,
+        data: new Date().toLocaleString("pt-BR"),
+        observacao: note || (oldUnit ? "Dados da unidade atualizados" : "Cadastro inicial")
+      });
+    }
+
+    if (canUseInventoryApi() && typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+      if (invoiceFile) unit.notaFiscalPath = await SupabaseDB.uploadPrivateDocument(unit.id, "nota", invoiceFile);
+      if (crlvFile) unit.crlvPath = await SupabaseDB.uploadPrivateDocument(unit.id, "crlv", crlvFile);
+      const response = await fetch("/api/unidades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-pin": state.adminPin },
+        body: JSON.stringify({ unidade: unit })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } else {
+      if (invoiceFile) unit.notaFiscalLocal = invoiceFile;
+      if (crlvFile) unit.crlvLocal = crlvFile;
+    }
+    const index = state.unidades.findIndex(item => item.id === unit.id);
+    if (index >= 0) state.unidades[index] = unit;
+    else state.unidades.unshift(unit);
+    Storage.saveUnidades(state.unidades);
+    closeUnidadeModal();
+    renderAdminUnidades();
+    showToast("Unidade salva.");
+  } catch (error) {
+    console.error("Erro ao salvar unidade:", error);
+    alert(error.message || "Não foi possível salvar a unidade.");
+  }
+}
+
+async function responseErrorMessage(response) {
+  let message = `Falha no servidor (${response.status}).`;
+  try {
+    const result = await response.json();
+    if (result.error) message = result.error;
+  } catch (_) {}
+  return message;
+}
+
+async function loadCloudUnits() {
+  if (!canUseInventoryApi() || !SupabaseDB?.isReady()) return;
+  const response = await fetch("/api/unidades", { headers: { "x-admin-pin": state.adminPin } });
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
+  const result = await response.json();
+  state.unidades = result.unidades || [];
+  Storage.saveUnidades(state.unidades);
+  renderAdminUnidades();
+}
+
+async function handlePublicDocumentSearch(event) {
+  event.preventDefault();
+  const input = document.getElementById("consultaDocumentoIdentificador");
+  const result = document.getElementById("consultaDocumentosResultado");
+  const identifier = input.value.trim().toUpperCase();
+  result.classList.remove("hidden");
+  result.innerHTML = `<p class="text-xs text-slate-500">Consultando...</p>`;
+  try {
+    const response = await fetch(`/api/unidades?consulta=${encodeURIComponent(identifier)}`);
+    if (response.status === 404) {
+      result.innerHTML = `<p class="text-sm text-amber-700">Não encontramos documentos para esse identificador.</p>`;
+      return;
+    }
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    const { moto, documentos } = await response.json();
+    result.innerHTML = `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+      <p class="font-bold text-sm text-slate-900">${escapeHtml(moto.modelo)} · ${escapeHtml(moto.ano)} · ${escapeHtml(moto.cor)}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        ${documentos.notaFiscal ? `<a href="${escapeHtml(documentos.notaFiscal)}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800">Visualizar / baixar NF</a>` : ""}
+        ${documentos.crlv ? `<a href="${escapeHtml(documentos.crlv)}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800">Visualizar / baixar CRLV</a>` : ""}
+      </div>
+      <p class="mt-2 text-[10px] text-slate-500">Acesso temporário e limitado aos documentos desta consulta.</p>
+    </div>`;
+  } catch (error) {
+    console.error("Consulta de documentos falhou:", error);
+    result.innerHTML = `<p class="text-sm text-red-700">Consulta indisponível. O serviço de documentos precisa estar configurado no servidor.</p>`;
+  }
 }
 
 // Renderiza tabela de motos (desktop/tablet) e cards (celular) no painel admin
@@ -2982,6 +3274,7 @@ function handleSaveConfig(e) {
 function exportJSONBackup() {
   const backup = {
     motos: state.motos,
+    unidades: state.unidades,
     orders: state.orders,
     config: state.config,
     exportedAt: new Date().toISOString()
@@ -3012,11 +3305,16 @@ function importJSONBackup(event) {
         state.orders = data.orders;
         Storage.saveOrders(state.orders);
       }
+      if (data.unidades && Array.isArray(data.unidades)) {
+        state.unidades = data.unidades;
+        Storage.saveUnidades(state.unidades);
+      }
       if (data.config) {
         state.config = data.config;
         Storage.saveConfig(state.config);
       }
       renderAdminMotosTable();
+      renderAdminUnidades();
       renderAdminPedidos();
       renderCatalog();
       showToast("Dados importados com sucesso!");
@@ -3185,6 +3483,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnSuccessPrint").addEventListener("click", () => {
     window.print();
   });
+  document.getElementById("formConsultaDocumentos").addEventListener("submit", handlePublicDocumentSearch);
 
   // Admin Auth & Painel
   document.getElementById("btnOpenAdminAuth").addEventListener("click", openAdminAuth);
@@ -3197,6 +3496,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Abas Admin
   document.getElementById("adminTabMotos").addEventListener("click", () => switchAdminTab("motos"));
+  document.getElementById("adminTabUnidades").addEventListener("click", () => switchAdminTab("unidades"));
   document.getElementById("adminTabPedidos").addEventListener("click", () => switchAdminTab("pedidos"));
   document.getElementById("adminTabEntregas").addEventListener("click", () => switchAdminTab("entregas"));
   document.getElementById("adminTabRelatorios").addEventListener("click", () => switchAdminTab("relatorios"));
@@ -3207,6 +3507,16 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnCloseEditMoto").addEventListener("click", closeEditMotoModal);
   document.getElementById("btnCancelEditMoto").addEventListener("click", closeEditMotoModal);
   document.getElementById("formEditMoto").addEventListener("submit", handleSaveMoto);
+  document.getElementById("btnAdminNovaUnidade").addEventListener("click", () => openUnidadeModal());
+  document.getElementById("btnFecharUnidade").addEventListener("click", closeUnidadeModal);
+  document.getElementById("btnCancelarUnidade").addEventListener("click", closeUnidadeModal);
+  document.getElementById("formUnidadeMoto").addEventListener("submit", handleSaveUnidade);
+  document.getElementById("adminBuscaUnidade").addEventListener("input", renderAdminUnidades);
+  document.getElementById("adminFiltroUnidadeStatus").addEventListener("change", renderAdminUnidades);
+  document.getElementById("adminUnidadesLista").addEventListener("click", event => {
+    const button = event.target.closest(".btnEditUnidade");
+    if (button) openUnidadeModal(button.dataset.unitId);
+  });
 
   // Gestão Pedidos Admin
   document.getElementById("adminFilterStatusPedido").addEventListener("change", renderAdminPedidos);

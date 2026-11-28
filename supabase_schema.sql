@@ -81,6 +81,54 @@ CREATE TABLE IF NOT EXISTS public.itens_pedido (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 4. UNIDADES INDIVIDUAIS (CONTROLE INTERNO DE COMPRA, VENDA E ENTREGA)
+CREATE TABLE IF NOT EXISTS public.unidades_motos (
+    id UUID PRIMARY KEY,
+    modelo_id VARCHAR(100) REFERENCES public.motocicletas(id) ON DELETE SET NULL,
+    modelo VARCHAR(150) NOT NULL,
+    cor VARCHAR(80) NOT NULL DEFAULT '',
+    ano VARCHAR(20) NOT NULL DEFAULT '',
+    chassi VARCHAR(40) NOT NULL UNIQUE,
+    chassi_ultimos5 VARCHAR(5) GENERATED ALWAYS AS (RIGHT(chassi, 5)) STORED,
+    placa VARCHAR(10) NOT NULL DEFAULT '',
+    status VARCHAR(20) NOT NULL DEFAULT 'Comprada'
+        CHECK (status IN ('Comprada', 'Recebida', 'Disponível', 'Vendida', 'Entregue')),
+    numero_nota VARCHAR(80) NOT NULL DEFAULT '',
+    comprador VARCHAR(200) NOT NULL DEFAULT '',
+    concessionaria VARCHAR(200) NOT NULL DEFAULT '',
+    cidade_compra VARCHAR(120) NOT NULL DEFAULT '',
+    data_faturamento DATE,
+    data_recebimento DATE,
+    cliente VARCHAR(200) NOT NULL DEFAULT '',
+    loja VARCHAR(200) NOT NULL DEFAULT '',
+    cidade_destino VARCHAR(120) NOT NULL DEFAULT '',
+    data_venda DATE,
+    data_entrega DATE,
+    nota_fiscal_path TEXT NOT NULL DEFAULT '',
+    crlv_path TEXT NOT NULL DEFAULT '',
+    historico JSONB NOT NULL DEFAULT '[]'::JSONB,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_unidades_motos_status ON public.unidades_motos(status);
+CREATE INDEX IF NOT EXISTS idx_unidades_motos_placa ON public.unidades_motos(placa);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_unidades_motos_placa_unica ON public.unidades_motos(placa) WHERE placa <> '';
+CREATE INDEX IF NOT EXISTS idx_unidades_motos_chassi_ultimos ON public.unidades_motos(chassi_ultimos5);
+
+ALTER TABLE public.unidades_motos ENABLE ROW LEVEL SECURITY;
+
+-- A tabela de unidades não possui políticas para anon: somente a API server-side
+-- com a service role pode ler ou alterar dados internos.
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('documentos-motos', 'documentos-motos', false, 10485760, ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+ON CONFLICT (id) DO UPDATE SET
+    public = false,
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "Upload de documentos de motos" ON storage.objects;
+
 -- Índices de consulta rápida
 CREATE INDEX IF NOT EXISTS idx_motocicletas_categoria ON public.motocicletas(categoria);
 CREATE INDEX IF NOT EXISTS idx_motocicletas_disponibilidade ON public.motocicletas(disponibilidade);
