@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS public.unidades_motos (
     placa VARCHAR(10) NOT NULL DEFAULT '',
     status VARCHAR(20) NOT NULL DEFAULT 'Comprada'
         CHECK (status IN ('Comprada', 'Recebida', 'Disponível', 'Vendida', 'Entregue')),
+    pedido_codigo VARCHAR(20) NOT NULL DEFAULT '',
+    entrega_anterior JSONB,
     numero_nota VARCHAR(80) NOT NULL DEFAULT '',
     comprador VARCHAR(200) NOT NULL DEFAULT '',
     concessionaria VARCHAR(200) NOT NULL DEFAULT '',
@@ -119,6 +121,12 @@ CREATE TABLE IF NOT EXISTS public.unidades_motos (
 ALTER TABLE public.unidades_motos
 ADD COLUMN IF NOT EXISTS renavam VARCHAR(20) NOT NULL DEFAULT '';
 
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS pedido_codigo VARCHAR(20) NOT NULL DEFAULT '';
+
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS entrega_anterior JSONB;
+
 -- Valores de cliente final ficam em tabela privada; não há política para anon/authenticated.
 CREATE TABLE IF NOT EXISTS public.precos_motos (
     modelo_id VARCHAR(100) PRIMARY KEY REFERENCES public.motocicletas(id) ON DELETE CASCADE,
@@ -131,6 +139,7 @@ REVOKE ALL ON public.precos_motos FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.precos_motos TO service_role;
 
 CREATE INDEX IF NOT EXISTS idx_unidades_motos_status ON public.unidades_motos(status);
+CREATE INDEX IF NOT EXISTS idx_unidades_motos_pedido_codigo ON public.unidades_motos(pedido_codigo) WHERE pedido_codigo <> '';
 CREATE INDEX IF NOT EXISTS idx_unidades_motos_placa ON public.unidades_motos(placa);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unidades_motos_placa_unica ON public.unidades_motos(placa) WHERE placa <> '';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unidades_motos_renavam_unico ON public.unidades_motos(renavam) WHERE renavam <> '';

@@ -107,7 +107,7 @@ const SupabaseDB = {
 
   // Sincronização dos Pedidos
   async syncOrders() {
-    if (!this.isReady()) return;
+    if (!this.isReady()) return true;
     try {
       const { data, error } = await this.client
         .from("pedidos")
@@ -146,7 +146,7 @@ const SupabaseDB = {
 
       if (error) {
         console.warn("Erro ao buscar pedidos do Supabase:", error);
-        return;
+        return false;
       }
 
       if (data) {
@@ -207,8 +207,10 @@ const SupabaseDB = {
           console.log(`Sincronizados ${cloudOrders.length} pedidos do Supabase.`);
         }
       }
+      return true;
     } catch (err) {
       console.warn("Não foi possível sincronizar pedidos do Supabase:", err);
+      return false;
     }
   },
 

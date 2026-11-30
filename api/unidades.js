@@ -192,11 +192,14 @@ function toDatabaseRow(unit) {
   const chassi = typeof unit.chassi === "string" ? unit.chassi.replace(/[^A-Z0-9]/gi, "").toUpperCase() : "";
   const renavam = typeof unit.renavam === "string" ? unit.renavam.replace(/\D/g, "") : "";
   const placa = typeof unit.placa === "string" ? unit.placa.replace(/[^A-Z0-9]/gi, "").toUpperCase() : "";
+  const pedidoCodigo = typeof unit.pedidoCodigo === "string" ? unit.pedidoCodigo.trim() : "";
   if (typeof unit.modelo !== "string" || !unit.modelo.trim() || !chassi || !unit.status || !ALLOWED_STATUSES.has(unit.status)) {
     throw new Error("Preencha modelo, chassi e status válidos.");
   }
-  if (chassi.length > 40 || renavam.length > 20 || placa.length > 10) throw new Error("Chassi, Renavam ou placa excede o limite permitido.");
-  if (["Vendida", "Entregue"].includes(unit.status) && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
+  if (chassi.length > 40 || renavam.length > 20 || placa.length > 10 || pedidoCodigo.length > 20) {
+    throw new Error("Chassi, Renavam, placa ou código do pedido excede o limite permitido.");
+  }
+  if (unit.status === "Vendida" && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
     throw new Error("Informe a data da venda e o cliente ou a loja.");
   }
   if (unit.status === "Entregue" && !unit.dataEntrega) throw new Error("Informe a data da entrega.");
@@ -215,6 +218,8 @@ function toDatabaseRow(unit) {
     renavam,
     placa,
     status: unit.status,
+    pedido_codigo: pedidoCodigo,
+    entrega_anterior: unit.entregaAnterior && typeof unit.entregaAnterior === "object" ? unit.entregaAnterior : null,
     numero_nota: unit.numeroNota || "",
     comprador: unit.comprador || "",
     concessionaria: unit.concessionaria || "",
@@ -226,6 +231,7 @@ function toDatabaseRow(unit) {
     cidade_destino: unit.cidadeDestino || "",
     data_venda: unit.dataVenda || null,
     data_entrega: unit.dataEntrega || null,
+    ...(unit.createdAt ? { created_at: unit.createdAt } : {}),
     nota_fiscal_path: unit.notaFiscalPath || "",
     crlv_path: unit.crlvPath || "",
     historico: Array.isArray(unit.historico) ? unit.historico.slice(-100) : [],
@@ -244,6 +250,8 @@ function fromDatabaseRow(row) {
     renavam: row.renavam || "",
     placa: row.placa,
     status: row.status,
+    pedidoCodigo: row.pedido_codigo || "",
+    entregaAnterior: row.entrega_anterior || null,
     numeroNota: row.numero_nota,
     comprador: row.comprador,
     concessionaria: row.concessionaria,
@@ -255,6 +263,7 @@ function fromDatabaseRow(row) {
     cidadeDestino: row.cidade_destino,
     dataVenda: row.data_venda,
     dataEntrega: row.data_entrega,
+    createdAt: row.created_at || "",
     notaFiscalPath: row.nota_fiscal_path,
     crlvPath: row.crlv_path,
     historico: row.historico || []
@@ -281,11 +290,20 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "POST") {
-      const row = toDatabaseRow(req.body && req.body.unidade);
+      const submittedUnits = req.body && Array.isArray(req.body.unidades)
+        ? req.body.unidades
+        : [req.body && req.body.unidade];
+      if (!submittedUnits.length || submittedUnits.length > 500 || submittedUnits.some(unit => !unit)) {
+        return send(res, 400, { error: "Informe entre 1 e 500 unidades válidas." });
+      }
+      const rows = submittedUnits.map(toDatabaseRow);
+      if (new Set(rows.map(row => row.id)).size !== rows.length) {
+        return send(res, 400, { error: "A lista contém unidades duplicadas." });
+      }
       await databaseRequest("unidades_motos?on_conflict=id", config, {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify(row)
+        body: JSON.stringify(rows)
       });
       return send(res, 200, { ok: true });
     }

@@ -100,6 +100,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
 
 ### 8. Controle de Estoque por Unidade e Documentos
 - Aba administrativa **Unidades** para registrar cada moto comprada, com modelo, cor, ano, chassi, placa, dados da nota/concessionária, datas de faturamento e recebimento, cliente/loja de destino e datas de venda/entrega.
+- Pedidos pendentes reservam automaticamente as unidades compradas correspondentes (modelo e cor), começando pelos pedidos mais antigos. A reserva impede vender a mesma moto duas vezes, mas ela só sai do estoque quando o pedido é marcado como entregue. Se ainda não houver motos compradas suficientes, o pedido continua pendente; ao cadastrar novas unidades, elas são vinculadas automaticamente.
 - O cadastro de unidade pode preencher campos a partir do XML da NF-e no próprio navegador (modelo, cor, chassi, ano, nota, emitente e, se constarem no XML, Renavam e placa). Confira os dados extraídos antes de salvar; imagem/PDF e leitura de CRLV/QR não são interpretados automaticamente.
 - Anexos de NF e CRLV em PDF ou imagem, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
 - Indicadores de estoque/documentos e pedidos recebidos. O cadastro detalhado fica fora do catálogo público.
@@ -133,8 +134,8 @@ git push -u origin main
 5. No catálogo (pelo navegador), abra o **Painel Admin > Ajustes & Backup**, cole essas duas chaves e clique em **Salvar Configurações**.
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
 
-Para habilitar o controle seguro das unidades e a consulta de documentos em produção:
-1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas, incluindo a tabela privada `precos_motos`, e o bucket `documentos-motos`.
+Para habilitar o controle seguro das unidades, as reservas automáticas de estoque e a consulta de documentos em produção:
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`.
 2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 

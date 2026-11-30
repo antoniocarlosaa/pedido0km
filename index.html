@@ -806,11 +806,11 @@
       </div>
 
       <div id="adminSectionUnidades" class="hidden space-y-4 sm:space-y-6">
-        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3" id="adminUnidadesKpis"></div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-3" id="adminUnidadesKpis"></div>
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h3 class="text-base sm:text-lg font-bold text-slate-900">Controle interno de unidades</h3>
-            <p class="text-xs text-slate-500">Chassi, placa, compra, documentos, venda e entrega. Essas informações não aparecem no catálogo.</p>
+            <p class="text-xs text-slate-500">Unidades compradas e não reservadas ficam disponíveis para venda; a baixa definitiva ocorre somente na entrega.</p>
           </div>
           <button id="btnAdminNovaUnidade" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2">
             <i data-lucide="plus" class="w-4 h-4"></i> Cadastrar unidade
@@ -1442,7 +1442,7 @@
         <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
           <div>
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Chassi (5 últimos números) & Placa da Moto</h4>
-            <p class="text-[11px] text-slate-500">Informe os 5 últimos dígitos do chassi e a placa de cada motocicleta do pedido.</p>
+            <p class="text-[11px] text-slate-500">Unidades compradas correspondentes são reservadas automaticamente; chassi e placa são preenchidos pelo estoque.</p>
           </div>
           <div id="entregaUnidadesList" class="space-y-2.5">
             <!-- Gerado dinamicamente por unidade do pedido -->

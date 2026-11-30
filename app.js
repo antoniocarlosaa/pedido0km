@@ -355,6 +355,7 @@ let state = {
   adminPin: "",
   editingMotoPhotoList: [] // armazena as até 6 fotos durante o modal de edição
 };
+let inventorySyncPromise = Promise.resolve();
 
 // Formatação Monetária BRL
 const formatMoney = (val) => {
@@ -1116,9 +1117,10 @@ function openAdminPanel() {
     console.error("Erro ao carregar valores internos:", error);
     showToast(error.message || "Não foi possível carregar os valores internos.");
   });
-  loadCloudUnits().catch(error => {
-    console.error("Erro ao carregar unidades:", error);
-    showToast(error.message || "Não foi possível carregar as unidades.");
+  inventorySyncPromise = refreshOrdersAndInventory().catch(error => {
+    console.error("Erro ao atualizar estoque e reservas:", error);
+    showToast(error.message || "Não foi possível atualizar o estoque.");
+    return false;
   });
 }
 
@@ -1173,8 +1175,37 @@ function unitStatusCount(status) {
   return state.unidades.filter(unit => unit.status === status).length;
 }
 
+const RESERVABLE_UNIT_STATUSES = new Set(["Comprada", "Recebida", "Disponível"]);
+
+function isReservableUnit(unit) {
+  return RESERVABLE_UNIT_STATUSES.has(unit.status);
+}
+
+function isUnitAssignedToOrder(unit, orderId) {
+  return unit.pedidoCodigo === orderId
+    && (isReservableUnit(unit) || unit.status === "Vendida" || (unit.status === "Entregue" && unit.entregaAnterior));
+}
+
+function normalizeInventoryText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
 function canUseInventoryApi() {
   return window.location.protocol === "https:" || window.location.protocol === "http:";
+}
+
+async function saveCloudUnits(units) {
+  if (!units.length || !canUseInventoryApi() || typeof SupabaseDB === "undefined" || !SupabaseDB.isReady()) return;
+  const response = await fetch("/api/unidades", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-admin-pin": state.adminPin },
+    body: JSON.stringify({ unidades: units })
+  });
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
 async function loadAdminRetailPrices() {
@@ -1250,15 +1281,16 @@ function renderAdminUnidades() {
 
   if (badge) badge.textContent = state.unidades.length;
   const metrics = [
-    ["Compradas", state.unidades.length, "text-slate-900"],
+    ["Unidades cadastradas", state.unidades.length, "text-slate-900"],
+    ["Estoque disponível", state.unidades.filter(unit => isReservableUnit(unit) && !unit.pedidoCodigo).length, "text-emerald-700"],
+    ["Reservadas", state.unidades.filter(unit => unit.pedidoCodigo && unit.status !== "Entregue").length, "text-amber-700"],
+    ["Compradas", unitStatusCount("Comprada"), "text-slate-900"],
     ["Recebidas", unitStatusCount("Recebida"), "text-blue-700"],
-    ["Disponíveis", unitStatusCount("Disponível"), "text-emerald-700"],
     ["Vendidas", unitStatusCount("Vendida"), "text-amber-700"],
     ["Entregues", unitStatusCount("Entregue"), "text-violet-700"],
     ["Documentos pendentes", state.unidades.filter(unit =>
       (!unit.notaFiscalPath && !unit.notaFiscalLocal) || (!unit.crlvPath && !unit.crlvLocal)
-    ).length, "text-red-700"],
-    ["Pedidos recebidos", state.orders.filter(order => order.status === "Recebido").length, "text-indigo-700"]
+    ).length, "text-red-700"]
   ];
   kpis.innerHTML = metrics.map(([label, count, color]) => `
     <div class="bg-white p-3 rounded-xl border border-slate-200">
@@ -1269,7 +1301,7 @@ function renderAdminUnidades() {
   const search = (document.getElementById("adminBuscaUnidade")?.value || "").trim().toLowerCase();
   const status = document.getElementById("adminFiltroUnidadeStatus")?.value || "todos";
   const filtered = state.unidades.filter(unit => {
-    const text = [unit.modelo, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria].join(" ").toLowerCase();
+    const text = [unit.modelo, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria, unit.pedidoCodigo].join(" ").toLowerCase();
     return (!search || text.includes(search)) && (status === "todos" || unit.status === status);
   });
   if (!filtered.length) {
@@ -1288,6 +1320,7 @@ function renderAdminUnidades() {
         <div class="min-w-0">
           <div class="flex items-center flex-wrap gap-2"><h4 class="font-bold text-slate-900">${escapeHtml(unit.modelo || "Moto")}</h4>
             <span class="text-[10px] px-2 py-1 rounded-full bg-slate-100 font-bold">${escapeHtml(unit.status)}</span>
+            ${unit.pedidoCodigo ? `<span class="text-[10px] px-2 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">${unit.status === "Entregue" ? "Entregue no" : "Reservada para"} ${escapeHtml(unit.pedidoCodigo)}</span>` : ""}
           </div>
           <p class="text-xs text-slate-500 mt-1">${escapeHtml(unit.cor || "")} · ${escapeHtml(unit.ano || "")} · Renavam ${escapeHtml(unit.renavam || "—")} · Placa ${escapeHtml(unit.placa || "—")}</p>
           <p class="text-xs text-slate-600 mt-1 break-all">Chassi: ${escapeHtml(unit.chassi || "")}</p>
@@ -1498,6 +1531,10 @@ function readDocumentFile(file) {
 
 async function handleSaveUnidade(event) {
   event.preventDefault();
+  if (!(await inventorySyncPromise)) {
+    alert("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
   const existingId = document.getElementById("unidadeId").value;
   const oldUnit = state.unidades.find(unit => unit.id === existingId);
   const selectedModelId = document.getElementById("unidadeModelo").value;
@@ -1514,6 +1551,7 @@ async function handleSaveUnidade(event) {
     alert("Já existe uma unidade cadastrada com esse chassi.");
     return;
   }
+  let unitSaved = false;
   try {
     const invoiceFile = await readDocumentFile(document.getElementById("unidadeArquivoNota").files[0]);
     const crlvFile = await readDocumentFile(document.getElementById("unidadeArquivoCrlv").files[0]);
@@ -1533,6 +1571,9 @@ async function handleSaveUnidade(event) {
       renavam: document.getElementById("unidadeRenavam").value.replace(/\D/g, ""),
       placa: document.getElementById("unidadePlaca").value.replace(/[^A-Z0-9]/gi, "").toUpperCase(),
       status: document.getElementById("unidadeStatus").value,
+      pedidoCodigo: oldUnit?.pedidoCodigo || "",
+      entregaAnterior: oldUnit?.entregaAnterior || null,
+      createdAt: oldUnit?.createdAt || new Date().toISOString(),
       numeroNota: document.getElementById("unidadeNota").value.trim(),
       comprador: document.getElementById("unidadeComprador").value.trim(),
       concessionaria: document.getElementById("unidadeConcessionaria").value.trim(),
@@ -1559,6 +1600,16 @@ async function handleSaveUnidade(event) {
       alert("Informe a data da entrega para concluir a movimentação.");
       return;
     }
+    if (oldUnit?.pedidoCodigo && (
+      oldUnit.status !== unit.status
+      || oldUnit.modeloId !== unit.modeloId
+      || normalizeInventoryText(oldUnit.modelo) !== normalizeInventoryText(unit.modelo)
+      || normalizeInventoryText(oldUnit.cor) !== normalizeInventoryText(unit.cor)
+      || oldUnit.chassi !== unit.chassi
+    )) {
+      alert(`Esta unidade está vinculada ao pedido ${oldUnit.pedidoCodigo}. Altere modelo, cor, chassi ou situação pela área de entregas do pedido.`);
+      return;
+    }
     const movementChanged = !oldUnit
       || oldUnit.status !== unit.status
       || oldUnit.dataRecebimento !== unit.dataRecebimento
@@ -1578,12 +1629,7 @@ async function handleSaveUnidade(event) {
     if (canUseInventoryApi() && typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
       if (invoiceFile) unit.notaFiscalPath = await SupabaseDB.uploadPrivateDocument(unit.id, "nota", invoiceFile);
       if (crlvFile) unit.crlvPath = await SupabaseDB.uploadPrivateDocument(unit.id, "crlv", crlvFile);
-      const response = await fetch("/api/unidades", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-pin": state.adminPin },
-        body: JSON.stringify({ unidade: unit })
-      });
-      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      await saveCloudUnits([unit]);
     } else {
       if (invoiceFile) unit.notaFiscalLocal = invoiceFile;
       if (crlvFile) unit.crlvLocal = crlvFile;
@@ -1592,12 +1638,16 @@ async function handleSaveUnidade(event) {
     if (index >= 0) state.unidades[index] = unit;
     else state.unidades.unshift(unit);
     Storage.saveUnidades(state.unidades);
+    unitSaved = true;
     closeUnidadeModal();
     renderAdminUnidades();
+    await reconcileInventoryReservations();
     showToast("Unidade salva.");
   } catch (error) {
     console.error("Erro ao salvar unidade:", error);
-    alert(error.message || "Não foi possível salvar a unidade.");
+    alert(unitSaved
+      ? `Unidade salva, mas não foi possível atualizar as reservas dos pedidos. ${error.message || ""}`
+      : (error.message || "Não foi possível salvar a unidade."));
   }
 }
 
@@ -1612,12 +1662,28 @@ async function responseErrorMessage(response) {
 
 async function loadCloudUnits() {
   if (!canUseInventoryApi() || !SupabaseDB?.isReady()) return;
-  const response = await fetch("/api/unidades", { headers: { "x-admin-pin": state.adminPin } });
+  const requestedPin = state.adminPin;
+  const response = await fetch("/api/unidades", { headers: { "x-admin-pin": requestedPin } });
   if (!response.ok) throw new Error(await responseErrorMessage(response));
   const result = await response.json();
+  if (!state.isAdminLoggedIn || state.adminPin !== requestedPin) return;
   state.unidades = result.unidades || [];
   Storage.saveUnidades(state.unidades);
   renderAdminUnidades();
+}
+
+async function refreshOrdersAndInventory() {
+  if (!state.isAdminLoggedIn) return;
+  if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+    const ordersSynced = await SupabaseDB.syncOrders();
+    if (!ordersSynced) {
+      throw new Error("Não foi possível sincronizar pedidos do Supabase. Execute o supabase_schema.sql atualizado no projeto conectado e tente novamente.");
+    }
+  }
+  await loadCloudUnits();
+  if (!state.isAdminLoggedIn) return;
+  await reconcileInventoryReservations();
+  return true;
 }
 
 async function handlePublicDocumentSearch(event) {
@@ -2165,6 +2231,304 @@ function getOrderAllItems(order) {
   ];
 }
 
+function getOrderDemandSlots(order) {
+  return getOrderAllItems(order).flatMap(item =>
+    Array.from({ length: Math.max(0, Number(item.quantidade) || 0) }, () => item)
+  );
+}
+
+function unitMatchesOrderItem(unit, item) {
+  const modelMatches = (unit.modeloId && item.id && unit.modeloId === item.id)
+    || normalizeInventoryText(unit.modelo) === normalizeInventoryText(item.nome);
+  if (!modelMatches) return false;
+
+  const requestedColor = normalizeInventoryText(item.cor);
+  if (!requestedColor || ["padrao", "qualquer", "variada"].includes(requestedColor)) return true;
+  return requestedColor === normalizeInventoryText(unit.cor);
+}
+
+function inventoryUnitSortKey(unit) {
+  return unit.dataFaturamento || unit.createdAt || "9999-12-31";
+}
+
+async function reconcileInventoryReservations() {
+  const orders = (state.orders || []).map(normalizeOrder);
+  const originalUnits = state.unidades || [];
+  const units = originalUnits.map(unit => ({ ...unit }));
+  const originalUnitsById = new Map(originalUnits.map(unit => [unit.id, unit]));
+  const originalRows = new Map(orders.map(order => [
+    order.id,
+    JSON.stringify((state.orders.find(existing => existing.id === order.id) || {}).entrega?.unidades || [])
+  ]));
+  const activeOrders = orders
+    .filter(order => order.status !== "Cancelado" && order.entrega.status !== "Entregue")
+    .sort((a, b) =>
+      `${a.data || a.dataPedido || ""}:${a.id}`.localeCompare(`${b.data || b.dataPedido || ""}:${b.id}`)
+    );
+  const deliveredOrderIds = new Set(orders
+    .filter(order => order.entrega.status === "Entregue")
+    .map(order => order.id));
+  const usedUnitIds = new Set();
+  const assignedOrderByUnit = new Map();
+  const unitsById = new Map(units.map(unit => [unit.id, unit]));
+  const sortedUnits = units.slice().sort((a, b) =>
+    `${inventoryUnitSortKey(a)}:${a.id}`.localeCompare(`${inventoryUnitSortKey(b)}:${b.id}`)
+  );
+
+  const completedOrders = orders
+    .filter(order => order.entrega.status === "Entregue")
+    .sort((a, b) =>
+      `${a.data || a.dataPedido || ""}:${a.id}`.localeCompare(`${b.data || b.dataPedido || ""}:${b.id}`)
+    );
+  for (const order of completedOrders) {
+    const slots = getOrderDemandSlots(order);
+    const existingRows = order.entrega.unidades || [];
+    const rows = slots.map((item, index) => {
+      const previous = existingRows[index] || (slots.length === 1 ? {
+        chassi5: order.entrega.chassiUltimos5,
+        placa: order.entrega.placa
+      } : {});
+      const canAttach = unit => unit
+        && !usedUnitIds.has(unit.id)
+        && unitMatchesOrderItem(unit, item)
+        && (
+          isReservableUnit(unit)
+          || (unit.status === "Vendida" && (!unit.pedidoCodigo || unit.pedidoCodigo === order.id))
+          || (unit.status === "Entregue" && (!unit.pedidoCodigo || unit.pedidoCodigo === order.id))
+        );
+      let unit = previous.unitId ? unitsById.get(previous.unitId) : null;
+      if (!canAttach(unit)) unit = null;
+      if (!unit && previous.chassi5) {
+        const chassi5 = normalizeInventoryText(previous.chassi5).replace(/[^a-z0-9]/g, "");
+        unit = sortedUnits.find(candidate =>
+          canAttach(candidate)
+          && normalizeInventoryText(candidate.chassi).replace(/[^a-z0-9]/g, "").endsWith(chassi5)
+        );
+      }
+      if (!unit && previous.placa) {
+        const placa = normalizeInventoryText(previous.placa).replace(/[^a-z0-9]/g, "");
+        unit = sortedUnits.find(candidate =>
+          canAttach(candidate)
+          && normalizeInventoryText(candidate.placa).replace(/[^a-z0-9]/g, "") === placa
+        );
+      }
+      if (!unit) return { ...previous, unitId: "" };
+
+      usedUnitIds.add(unit.id);
+      assignedOrderByUnit.set(unit.id, order.id);
+      if (unit.status !== "Entregue") {
+        unit.entregaAnterior = {
+          status: unit.status,
+          dataVenda: unit.dataVenda || "",
+          dataEntrega: unit.dataEntrega || "",
+          cliente: unit.cliente || "",
+          loja: unit.loja || "",
+          cidadeDestino: unit.cidadeDestino || ""
+        };
+        unit.status = "Entregue";
+        unit.dataVenda = unit.dataVenda || order.dataPedido || order.entrega.dataEntregue || getTodayISO();
+        unit.dataEntrega = order.entrega.dataEntregue || getTodayISO();
+        if (order.tipoCliente === "cliente_final") unit.cliente = unit.cliente || order.lojista.nome;
+        else unit.loja = unit.loja || order.lojista.nome;
+        unit.cidadeDestino = unit.cidadeDestino || order.lojista.cidade || "";
+        unit.historico = [...(unit.historico || []), {
+          status: "Entregue",
+          data: new Date().toLocaleString("pt-BR"),
+          observacao: `Entrega anterior do pedido ${order.id} vinculada ao estoque`
+        }].slice(-100);
+      }
+      unit.pedidoCodigo = order.id;
+      return {
+        ...previous,
+        unitId: unit.id,
+        modelo: item.nome || previous.modelo || "",
+        cor: item.cor || previous.cor || "",
+        chassi5: String(unit.chassi || "").slice(-5),
+        placa: unit.placa || ""
+      };
+    });
+    order.entrega.unidades = rows;
+    order.entrega.chassiUltimos5 = rows.map(unit => unit.chassi5).filter(Boolean).join(", ");
+    order.entrega.placa = rows.map(unit => unit.placa).filter(Boolean).join(", ");
+  }
+
+  for (const order of activeOrders) {
+    const slots = getOrderDemandSlots(order);
+    const existingRows = order.entrega.unidades || [];
+    const assignedRows = slots.map((item, index) => {
+      const previous = existingRows[index] || {};
+      const preferredId = previous.unitId;
+      const candidates = sortedUnits.filter(unit =>
+        !usedUnitIds.has(unit.id)
+        && (isReservableUnit(unit) || (unit.status === "Vendida" && unit.pedidoCodigo === order.id))
+        && unitMatchesOrderItem(unit, item)
+      );
+      const unit = candidates.find(candidate => candidate.id === preferredId)
+        || candidates.find(candidate => candidate.pedidoCodigo === order.id)
+        || candidates[0];
+
+      if (unit) {
+        usedUnitIds.add(unit.id);
+        assignedOrderByUnit.set(unit.id, order.id);
+      }
+      return {
+        ...previous,
+        unitId: unit?.id || "",
+        modelo: item.nome || previous.modelo || "",
+        cor: item.cor || previous.cor || "",
+        chassi5: unit
+          ? String(unit.chassi || "").slice(-5)
+          : (previous.unitId ? "" : (previous.chassi5 || "")),
+        placa: unit ? (unit.placa || "") : (previous.unitId ? "" : (previous.placa || ""))
+      };
+    });
+    order.entrega.unidades = assignedRows;
+    order.entrega.chassiUltimos5 = assignedRows.map(unit => unit.chassi5).filter(Boolean).join(", ");
+    order.entrega.placa = assignedRows.map(unit => unit.placa).filter(Boolean).join(", ");
+  }
+
+  for (const order of orders) {
+    if (order.status === "Cancelado" && order.entrega.status !== "Entregue") {
+      order.entrega.unidades = (order.entrega.unidades || []).map(unit => ({
+        ...unit,
+        unitId: "",
+        chassi5: unit.unitId ? "" : unit.chassi5,
+        placa: unit.unitId ? "" : unit.placa
+      }));
+      order.entrega.chassiUltimos5 = order.entrega.unidades.map(unit => unit.chassi5).filter(Boolean).join(", ");
+      order.entrega.placa = order.entrega.unidades.map(unit => unit.placa).filter(Boolean).join(", ");
+    }
+  }
+
+  for (const unit of units) {
+    if (unit.status === "Entregue") {
+      if (!deliveredOrderIds.has(unit.pedidoCodigo)) unit.pedidoCodigo = "";
+      continue;
+    }
+    if (isReservableUnit(unit) || unit.status === "Vendida") {
+      unit.pedidoCodigo = assignedOrderByUnit.get(unit.id) || "";
+    }
+  }
+
+  const changedUnits = units.filter(unit => {
+    const original = originalUnitsById.get(unit.id);
+    return original && (
+      (original.pedidoCodigo || "") !== (unit.pedidoCodigo || "")
+      || original.status !== unit.status
+      || original.dataVenda !== unit.dataVenda
+      || original.dataEntrega !== unit.dataEntrega
+      || original.cliente !== unit.cliente
+      || original.loja !== unit.loja
+      || original.cidadeDestino !== unit.cidadeDestino
+      || JSON.stringify(original.entregaAnterior || null) !== JSON.stringify(unit.entregaAnterior || null)
+      || JSON.stringify(original.historico || []) !== JSON.stringify(unit.historico || [])
+    );
+  });
+  if (changedUnits.length) await saveCloudUnits(changedUnits);
+
+  const changedOrders = orders.filter(order =>
+    originalRows.get(order.id) !== JSON.stringify(order.entrega.unidades || [])
+  );
+  state.unidades = units;
+  state.orders = orders;
+  Storage.saveUnidades(units);
+  Storage.saveOrders(orders);
+  if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+    await Promise.all(changedOrders.map(order => SupabaseDB.updateOrder(order, false)));
+  }
+  renderAdminUnidades();
+  renderAdminPedidos();
+  renderAdminEntregas();
+}
+
+function getUnassignedOrderUnits(order) {
+  const slots = getOrderDemandSlots(order);
+  return slots.filter((_, index) => {
+    const allocation = order.entrega.unidades[index];
+    const unit = allocation?.unitId && state.unidades.find(item => item.id === allocation.unitId);
+    return !unit || !isUnitAssignedToOrder(unit, order.id);
+  });
+}
+
+async function saveOrderUnitsAsDelivered(order, deliveryDate) {
+  const missing = getUnassignedOrderUnits(order);
+  if (missing.length) {
+    throw new Error(`Ainda faltam ${missing.length} unidade(s) do estoque para vincular ao pedido. Cadastre essas motos compradas antes de concluir a entrega.`);
+  }
+
+  const units = state.unidades.map(unit => ({ ...unit }));
+  const updates = [];
+  const deliveryTarget = order.tipoCliente === "cliente_final"
+    ? { cliente: order.lojista.nome, loja: "" }
+    : { cliente: "", loja: order.lojista.nome };
+
+  for (const allocation of order.entrega.unidades) {
+    const unit = units.find(item => item.id === allocation.unitId);
+    if (!unit || unit.status === "Entregue") continue;
+    if (!isUnitAssignedToOrder(unit, order.id) || unit.status === "Entregue") {
+      throw new Error("Uma das motos reservadas mudou de situação. Atualize as unidades e tente novamente.");
+    }
+    unit.entregaAnterior = {
+      status: unit.status,
+      dataVenda: unit.dataVenda || "",
+      dataEntrega: unit.dataEntrega || "",
+      cliente: unit.cliente || "",
+      loja: unit.loja || "",
+      cidadeDestino: unit.cidadeDestino || ""
+    };
+    unit.status = "Entregue";
+    unit.dataVenda = unit.dataVenda || order.dataPedido || deliveryDate;
+    unit.dataEntrega = deliveryDate;
+    unit.cliente = unit.cliente || deliveryTarget.cliente;
+    unit.loja = unit.loja || deliveryTarget.loja;
+    unit.cidadeDestino = unit.cidadeDestino || order.lojista.cidade || "";
+    unit.historico = [...(unit.historico || []), {
+      status: "Entregue",
+      data: new Date().toLocaleString("pt-BR"),
+      observacao: `Entrega do pedido ${order.id}`
+    }].slice(-100);
+    updates.push(unit);
+  }
+
+  await saveCloudUnits(updates);
+  const updatedById = new Map(updates.map(unit => [unit.id, unit]));
+  state.unidades = units.map(unit => updatedById.get(unit.id) || unit);
+  Storage.saveUnidades(state.unidades);
+  order.entrega.chassiUltimos5 = order.entrega.unidades.map(unit => unit.chassi5).filter(Boolean).join(", ");
+  order.entrega.placa = order.entrega.unidades.map(unit => unit.placa).filter(Boolean).join(", ");
+  order.entrega.status = "Entregue";
+  order.entrega.dataEntregue = deliveryDate;
+  Storage.saveOrders(state.orders);
+  if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(order, false);
+}
+
+async function restoreOrderUnitsToStock(orderId) {
+  const updates = state.unidades
+    .filter(unit => unit.pedidoCodigo === orderId && unit.status === "Entregue" && unit.entregaAnterior)
+    .map(unit => {
+      const previous = unit.entregaAnterior;
+      return {
+        ...unit,
+        status: previous.status || "Disponível",
+        dataVenda: previous.dataVenda || "",
+        dataEntrega: previous.dataEntrega || "",
+        cliente: previous.cliente || "",
+        loja: previous.loja || "",
+        cidadeDestino: previous.cidadeDestino || "",
+        entregaAnterior: null,
+        historico: [...(unit.historico || []), {
+          status: previous.status || "Disponível",
+          data: new Date().toLocaleString("pt-BR"),
+          observacao: `Entrega do pedido ${orderId} reaberta`
+        }].slice(-100)
+      };
+    });
+  await saveCloudUnits(updates);
+  const updatedById = new Map(updates.map(unit => [unit.id, unit]));
+  state.unidades = state.unidades.map(unit => updatedById.get(unit.id) || unit);
+  Storage.saveUnidades(state.unidades);
+}
+
 function getOrderCombinedUnits(order) {
   return getOrderAllItems(order).reduce((s, it) => s + (Number(it.quantidade) || 0), 0);
 }
@@ -2369,14 +2733,23 @@ function renderAdminPedidos() {
   lucide.createIcons();
 }
 
-function updateOrderStatus(orderId, newStatus) {
+async function updateOrderStatus(orderId, newStatus) {
+  if (!(await inventorySyncPromise)) {
+    showToast("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
   const order = state.orders.find(o => o.id === orderId);
   if (!order) return;
 
   order.status = newStatus;
   Storage.saveOrders(state.orders);
   if (typeof SupabaseDB !== "undefined") {
-    SupabaseDB.updateOrderStatus(orderId, newStatus);
+    await SupabaseDB.updateOrderStatus(orderId, newStatus);
+  }
+  try {
+    await reconcileInventoryReservations();
+  } catch (error) {
+    alert(`Status atualizado, mas não foi possível sincronizar as reservas. ${error.message || ""}`);
   }
   showToast(`Pedido #${orderId} atualizado para "${newStatus}"`);
   renderAdminPedidos();
@@ -2384,7 +2757,11 @@ function updateOrderStatus(orderId, newStatus) {
   renderAdminRelatorios();
 }
 
-function deleteAdminOrder(orderId) {
+async function deleteAdminOrder(orderId) {
+  if (!(await inventorySyncPromise)) {
+    showToast("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
   const order = state.orders.find(o => o.id === orderId);
   if (!order) return;
   if (!confirm(`Tem certeza que deseja excluir o pedido #${order.id} (${order.lojista.nome})?`)) return;
@@ -2392,7 +2769,12 @@ function deleteAdminOrder(orderId) {
   state.orders = state.orders.filter(o => o.id !== orderId);
   Storage.saveOrders(state.orders);
   if (typeof SupabaseDB !== "undefined") {
-    SupabaseDB.deleteOrder(orderId);
+    await SupabaseDB.deleteOrder(orderId);
+  }
+  try {
+    await reconcileInventoryReservations();
+  } catch (error) {
+    alert(`Pedido excluído, mas não foi possível liberar as unidades reservadas. ${error.message || ""}`);
   }
   showToast(`Pedido #${orderId} excluído.`);
   renderAdminPedidos();
@@ -2649,7 +3031,7 @@ function renderAdminOrderItemRows() {
   lucide.createIcons();
 }
 
-function handleSaveAdminOrder(e) {
+async function handleSaveAdminOrder(e) {
   e.preventDefault();
 
   const editId = document.getElementById("adminOrderEditId").value.trim();
@@ -2691,6 +3073,10 @@ function handleSaveAdminOrder(e) {
     alert("Informe um preço válido para cada moto. Cadastre o preço para cliente final na aba Valores ou ajuste o valor negociado.");
     return;
   }
+  if (!(await inventorySyncPromise)) {
+    alert("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
 
   let cidade = cidadeUfRaw;
   let uf = "";
@@ -2707,6 +3093,22 @@ function handleSaveAdminOrder(e) {
     const idx = state.orders.findIndex(o => o.id === editId);
     if (idx > -1) {
       const existing = normalizeOrder(state.orders[idx]);
+      const existingStockItems = JSON.stringify(existing.itens.map(item => [
+        item.id || "",
+        normalizeInventoryText(item.nome),
+        normalizeInventoryText(item.cor),
+        Number(item.quantidade) || 0
+      ]));
+      const updatedStockItems = JSON.stringify(validItems.map(item => [
+        item.id || "",
+        normalizeInventoryText(item.nome),
+        normalizeInventoryText(item.cor),
+        Number(item.quantidade) || 0
+      ]));
+      if (existing.entrega.status === "Entregue" && existingStockItems !== updatedStockItems) {
+        alert("Este pedido já foi entregue. Reabra a entrega antes de alterar modelos, cores ou quantidades.");
+        return;
+      }
       const updated = normalizeOrder({
         ...existing,
         tipoCliente,
@@ -2732,9 +3134,7 @@ function handleSaveAdminOrder(e) {
       });
       state.orders[idx] = updated;
       Storage.saveOrders(state.orders);
-      if (typeof SupabaseDB !== "undefined") {
-        SupabaseDB.updateOrder(updated, true);
-      }
+      if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(updated, true);
       showToast(`Pedido #${updated.id} atualizado!`);
     }
   } else {
@@ -2778,12 +3178,15 @@ function handleSaveAdminOrder(e) {
 
     state.orders.unshift(newOrder);
     Storage.saveOrders(state.orders);
-    if (typeof SupabaseDB !== "undefined") {
-      SupabaseDB.saveOrder(newOrder);
-    }
+    if (typeof SupabaseDB !== "undefined") await SupabaseDB.saveOrder(newOrder);
     showToast(`Pedido #${newOrder.id} cadastrado e enviado para Entregas!`);
   }
 
+  try {
+    await reconcileInventoryReservations();
+  } catch (error) {
+    alert(`Pedido salvo, mas não foi possível sincronizar as reservas. ${error.message || ""}`);
+  }
   closeAdminOrderModal();
   renderAdminPedidos();
   renderAdminEntregas();
@@ -2974,26 +3377,50 @@ function renderAdminEntregas() {
   lucide.createIcons();
 }
 
-function quickMarkDelivered(orderId) {
+async function quickMarkDelivered(orderId) {
+  if (!(await inventorySyncPromise)) {
+    showToast("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
   const order = state.orders.find(o => o.id === orderId);
   if (!order) return;
-  order.entrega.status = "Entregue";
-  if (!order.entrega.dataEntregue) order.entrega.dataEntregue = getTodayISO();
-  Storage.saveOrders(state.orders);
-  if (typeof SupabaseDB !== "undefined") SupabaseDB.updateOrder(order, false);
+  try {
+    await saveOrderUnitsAsDelivered(order, order.entrega.dataEntregue || getTodayISO());
+  } catch (error) {
+    alert(error.message || "Não foi possível concluir a entrega.");
+    return;
+  }
   showToast(`Entrega #${orderId} marcada como Entregue!`);
+  renderAdminUnidades();
   renderAdminEntregas();
   renderAdminPedidos();
   renderAdminRelatorios();
 }
 
-function quickResetDelivery(orderId) {
+async function quickResetDelivery(orderId) {
+  if (!(await inventorySyncPromise)) {
+    showToast("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
   const order = state.orders.find(o => o.id === orderId);
   if (!order) return;
+  try {
+    await restoreOrderUnitsToStock(orderId);
+  } catch (error) {
+    alert(error.message || "Não foi possível reabrir a entrega.");
+    return;
+  }
   order.entrega.status = "Aguardando entrega";
+  order.entrega.dataEntregue = "";
   Storage.saveOrders(state.orders);
-  if (typeof SupabaseDB !== "undefined") SupabaseDB.updateOrder(order, false);
+  if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(order, false);
+  try {
+    await reconcileInventoryReservations();
+  } catch (error) {
+    alert(`Entrega reaberta, mas não foi possível sincronizar as reservas. ${error.message || ""}`);
+  }
   showToast(`Entrega #${orderId} reaberta.`);
+  renderAdminUnidades();
   renderAdminEntregas();
   renderAdminPedidos();
   renderAdminRelatorios();
@@ -3032,7 +3459,7 @@ function openAdminEntregaModal(orderId, forceComprouMais = false) {
     </div>
     <div class="text-slate-600 mt-1">
       <strong>Motos (${normalized.totalUnits} un.):</strong>
-      ${normalized.itens.map(i => `${i.quantidade}x ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})`).join(" • ")}
+      ${getOrderAllItems(normalized).map(i => `${i.quantidade}x ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})${i.isExtra ? " +Extra" : ""}`).join(" • ")}
     </div>
   `;
 
@@ -3077,37 +3504,36 @@ function renderEntregaUnidadesRows(order) {
   if (!container) return;
 
   const savedUnits = Array.isArray(order.entrega?.unidades) ? order.entrega.unidades : [];
-  const expanded = [];
-  (order.itens || []).forEach(it => {
-    const qty = Math.max(1, Number(it.quantidade) || 1);
-    for (let i = 0; i < qty; i++) {
-      expanded.push({ modelo: it.nome, cor: it.cor || "Padrão" });
-    }
-  });
+  const expanded = getOrderAllItems(order).flatMap(item =>
+    Array.from({ length: Math.max(0, Number(item.quantidade) || 0) }, () => item)
+  );
   if (expanded.length === 0) {
     expanded.push({ modelo: "Motocicleta", cor: "Padrão" });
   }
 
-  container.innerHTML = expanded.map((unit, idx) => {
+  container.innerHTML = expanded.map((item, idx) => {
     const prev = savedUnits[idx] || {};
+    const assignedUnit = prev.unitId && state.unidades.find(unit => unit.id === prev.unitId);
     const fallbackChassi = idx === 0 && !prev.chassi5 ? (order.entrega?.chassiUltimos5 || "") : "";
     const fallbackPlaca = idx === 0 && !prev.placa ? (order.entrega?.placa || "") : "";
     return `
       <div class="bg-white p-3 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center" data-unit-row="${idx}">
         <div class="sm:col-span-5">
-          <span class="text-[10px] font-bold uppercase text-slate-400 block">Moto #${idx + 1}</span>
-          <span class="text-xs font-bold text-slate-800">${escapeHtml(unit.modelo)}</span>
-          <span class="text-[11px] text-slate-500 block">Cor: ${escapeHtml(unit.cor)}</span>
-          <input type="hidden" class="entrega-unit-modelo" value="${escapeHtml(unit.modelo)}">
-          <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(unit.cor)}">
+          <span class="text-[10px] font-bold uppercase text-slate-400 block">${item.isExtra ? "Moto extra" : `Moto #${idx + 1}`}</span>
+          <span class="text-xs font-bold text-slate-800">${escapeHtml(item.nome || item.modelo)}</span>
+          <span class="text-[11px] text-slate-500 block">Cor: ${escapeHtml(item.cor || "Padrão")}</span>
+          <span class="text-[10px] ${assignedUnit ? "text-emerald-700" : "text-amber-700"} block">${assignedUnit ? (assignedUnit.status === "Entregue" ? "Baixa do estoque registrada" : `Reservada no estoque · ${escapeHtml(assignedUnit.status)}`) : "Aguardando unidade comprada correspondente"}</span>
+          <input type="hidden" class="entrega-unit-id" value="${escapeHtml(assignedUnit?.id || "")}">
+          <input type="hidden" class="entrega-unit-modelo" value="${escapeHtml(item.nome || item.modelo)}">
+          <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(item.cor || "Padrão")}">
         </div>
         <div class="sm:col-span-3">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">5 últimos nº Chassi</label>
-          <input type="text" maxlength="5" placeholder="Ex: 12345" value="${escapeHtml(prev.chassi5 || fallbackChassi)}" oninput="this.value = this.value.toUpperCase()" class="entrega-unit-chassi w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
+          <input type="text" maxlength="5" placeholder="Ex: 12345" value="${escapeHtml(assignedUnit ? String(assignedUnit.chassi || "").slice(-5) : (prev.chassi5 || fallbackChassi))}" ${assignedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-chassi w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
         <div class="sm:col-span-4">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">Placa da Moto</label>
-          <input type="text" maxlength="8" placeholder="Ex: ABC1D23 (ou 0KM)" value="${escapeHtml(prev.placa || fallbackPlaca)}" oninput="this.value = this.value.toUpperCase()" class="entrega-unit-placa w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
+          <input type="text" maxlength="8" placeholder="Ex: ABC1D23 (ou 0KM)" value="${escapeHtml(assignedUnit ? assignedUnit.placa : (prev.placa || fallbackPlaca))}" ${assignedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-placa w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
       </div>
     `;
@@ -3216,13 +3642,18 @@ function renderEntregaExtraRows() {
   lucide.createIcons();
 }
 
-function handleSaveAdminEntrega(e) {
+async function handleSaveAdminEntrega(e) {
   e.preventDefault();
+  if (!(await inventorySyncPromise)) {
+    alert("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
   const orderId = document.getElementById("entregaOrderId").value;
   const idx = state.orders.findIndex(o => o.id === orderId);
   if (idx === -1) return;
 
-  const order = normalizeOrder(state.orders[idx]);
+  const previousOrder = normalizeOrder(state.orders[idx]);
+  const order = normalizeOrder(previousOrder);
   const lojaOrigem = document.getElementById("entregaLojaOrigem").value.trim();
   const dataRecebimento = document.getElementById("entregaDataRecebimento").value;
   const dataEntregaPrevista = document.getElementById("entregaDataPrevista").value;
@@ -3235,6 +3666,7 @@ function handleSaveAdminEntrega(e) {
 
   const unitRows = document.querySelectorAll("#entregaUnidadesList [data-unit-row]");
   const unidades = Array.from(unitRows).map(row => ({
+    unitId: row.querySelector(".entrega-unit-id")?.value || "",
     modelo: row.querySelector(".entrega-unit-modelo")?.value || "",
     cor: row.querySelector(".entrega-unit-cor")?.value || "",
     chassi5: (row.querySelector(".entrega-unit-chassi")?.value || "").trim().toUpperCase(),
@@ -3244,15 +3676,17 @@ function handleSaveAdminEntrega(e) {
   const chassisList = unidades.map(u => u.chassi5).filter(Boolean);
   const placasList = unidades.map(u => u.placa).filter(Boolean);
 
-  const validExtras = statusEntrega === "Comprou mais no dia"
-    ? entregaDraftExtras.filter(x => (x.nome || "").trim() && Number(x.quantidade) > 0).map(x => ({
+  const submittedExtras = entregaDraftExtras
+    .filter(x => (x.nome || "").trim() && Number(x.quantidade) > 0).map(x => ({
         id: x.id || "",
         nome: x.nome.trim(),
         cor: (x.cor || "Padrão").trim(),
         quantidade: Number(x.quantidade) || 1,
         precoUnitario: Number(x.precoUnitario) || 0
-      }))
-    : [];
+      }));
+  const validExtras = statusEntrega === "Comprou mais no dia"
+    ? submittedExtras
+    : (order.entrega.extrasDia || []);
 
   order.pagamento = {
     momento: pagMomento,
@@ -3261,11 +3695,15 @@ function handleSaveAdminEntrega(e) {
   };
 
   order.entrega = {
-    status: statusEntrega,
+    status: statusEntrega === "Entregue" && previousOrder.entrega.status !== "Entregue"
+      ? "Aguardando entrega"
+      : statusEntrega,
     lojaOrigem,
     dataRecebimento,
     dataEntregaPrevista,
-    dataEntregue: statusEntrega === "Entregue" ? (dataEntregue || getTodayISO()) : dataEntregue,
+    dataEntregue: statusEntrega === "Entregue"
+      ? (dataEntregue || getTodayISO())
+      : (previousOrder.entrega.status === "Entregue" ? "" : dataEntregue),
     chassiUltimos5: chassisList.join(", "),
     placa: placasList.join(", "),
     unidades,
@@ -3280,11 +3718,48 @@ function handleSaveAdminEntrega(e) {
 
   state.orders[idx] = order;
   Storage.saveOrders(state.orders);
-  if (typeof SupabaseDB !== "undefined") {
-    SupabaseDB.updateOrder(order, false);
+
+  try {
+    if (previousOrder.entrega.status === "Entregue" && statusEntrega !== "Entregue") {
+      await restoreOrderUnitsToStock(orderId);
+    }
+    await reconcileInventoryReservations();
+    const updatedOrder = state.orders.find(item => item.id === orderId);
+    if (!updatedOrder) throw new Error("O pedido não foi encontrado após atualizar as reservas.");
+
+    updatedOrder.entrega.chassiUltimos5 = updatedOrder.entrega.unidades.map(unit => unit.chassi5).filter(Boolean).join(", ");
+    updatedOrder.entrega.placa = updatedOrder.entrega.unidades.map(unit => unit.placa).filter(Boolean).join(", ");
+
+    if (statusEntrega === "Entregue") {
+      const missing = getUnassignedOrderUnits(updatedOrder);
+      if (missing.length) {
+        updatedOrder.entrega.status = previousOrder.entrega.status === "Entregue" ? "Entregue" : "Aguardando entrega";
+        updatedOrder.entrega.dataEntregue = previousOrder.entrega.status === "Entregue"
+          ? previousOrder.entrega.dataEntregue
+          : "";
+        Storage.saveOrders(state.orders);
+        if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(updatedOrder, false);
+        closeAdminEntregaModal();
+        renderAdminEntregas();
+        renderAdminPedidos();
+        renderAdminRelatorios();
+        alert(`A entrega continua pendente: faltam ${missing.length} moto(s) compradas e vinculadas ao pedido. Cadastre essas unidades no estoque e tente novamente.`);
+        return;
+      }
+      await saveOrderUnitsAsDelivered(updatedOrder, updatedOrder.entrega.dataEntregue || getTodayISO());
+    } else {
+      updatedOrder.entrega.status = statusEntrega;
+      Storage.saveOrders(state.orders);
+      if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(updatedOrder, false);
+    }
+  } catch (error) {
+    console.error("Erro ao atualizar entrega e estoque:", error);
+    alert(error.message || "Não foi possível atualizar a entrega e o estoque.");
+    return;
   }
 
   closeAdminEntregaModal();
+  renderAdminUnidades();
   renderAdminEntregas();
   renderAdminPedidos();
   renderAdminRelatorios();
