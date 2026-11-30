@@ -2,7 +2,7 @@
 
 Sistema completo de catálogo comercial e montagem de pedidos de atacado voltado para revendedores e lojistas de motocicletas 0 km.
 
-Desenvolvido com identidade visual própria, **fundo predominantemente branco**, alta velocidade de carregamento, galeria de até **6 fotos por modelo**, **valores editáveis em duas partes** (*Preço para Faturar* e *Preço Faturado*), ficha técnica completa, busca em tempo real, carrinho dinâmico com cálculo de total e envio direto para WhatsApp e Painel Administrativo.
+Desenvolvido com identidade visual própria, **fundo predominantemente branco**, alta velocidade de carregamento, galeria de até **6 fotos por modelo**, valores de faturamento e atacado, preço interno para cliente final, ficha técnica completa, busca em tempo real, carrinho dinâmico com cálculo de total e envio direto para WhatsApp e Painel Administrativo.
 
 ---
 
@@ -24,12 +24,13 @@ Desenvolvido com identidade visual própria, **fundo predominantemente branco**,
 
 ---
 
-### 3. Valores Editáveis em Duas Partes
+### 3. Preços para Faturamento, Lojista e Cliente Final
 Atendendo exatamente à necessidade de revenda e faturamento B2B:
 1. **Preço para Faturar:** Custo base da distribuidora / faturamento de fábrica.
 2. **Preço Faturado:** Preço de venda ao lojista / valor de atacado por unidade.
-- **Cálculo de margem automático:** exibe o diferencial comercial e margem estimada.
-- Ambos os valores são 100% editáveis no Painel Administrativo com atualização instantânea no catálogo.
+3. **Preço para Cliente Final:** Valor interno, disponível apenas na aba **Valores** do painel e usado como referência em pedidos manuais de consumidor.
+- O preço para cliente final é guardado em tabela sem acesso público e só pode ser lido/alterado pela API administrativa protegida.
+- Os dois preços B2B continuam disponíveis no catálogo; o preço para cliente final nunca é renderizado na vitrine pública.
 
 ---
 
@@ -77,10 +78,13 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Editar qualquer modelo existente.
   - Inserir até 6 fotos (URL ou upload local).
   - Alterar *Preço para Faturar* e *Preço Faturado*.
+  - O preço para cliente final é interno e pode ser consultado na aba **Valores**; ele não é enviado ao catálogo público.
   - Definir disponibilidade (Pronta Entrega, Poucas Unidades, Sob Encomenda, Esgotado).
   - Destacar modelo como "Condição Especial / Promoção".
   - Excluir modelos.
 - **Aba Pedidos Recebidos:**
+  - Pedidos manuais distinguem **Cliente final** de **Lojista**, aplicam o preço de referência correspondente e permitem ajustar o valor negociado por unidade.
+  - A aba mostra a quantidade de pedidos pendentes (todos, exceto *Faturado*, *Enviado* e *Cancelado*).
   - Visualizar todas as solicitações enviadas pelos revendedores.
   - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Separando pedido*, *Faturado*, *Enviado*, *Cancelado*.
   - Contato em 1 clique direto no WhatsApp do lojista solicitante.
@@ -96,6 +100,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
 
 ### 8. Controle de Estoque por Unidade e Documentos
 - Aba administrativa **Unidades** para registrar cada moto comprada, com modelo, cor, ano, chassi, placa, dados da nota/concessionária, datas de faturamento e recebimento, cliente/loja de destino e datas de venda/entrega.
+- O cadastro de unidade pode preencher campos a partir do XML da NF-e no próprio navegador (modelo, cor, chassi, ano, nota, emitente e, se constarem no XML, Renavam e placa). Confira os dados extraídos antes de salvar; imagem/PDF e leitura de CRLV/QR não são interpretados automaticamente.
 - Anexos de NF e CRLV em PDF ou imagem, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
 - Indicadores de estoque/documentos e pedidos recebidos. O cadastro detalhado fica fora do catálogo público.
 - Consulta pública por placa ou pelos últimos 5 caracteres do chassi. Ela não retorna comprador, loja, valores ou outros dados comerciais; os documentos são servidos por links assinados com validade de 5 minutos.
@@ -129,13 +134,13 @@ git push -u origin main
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
 
 Para habilitar o controle seguro das unidades e a consulta de documentos em produção:
-1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar a tabela `unidades_motos` e o bucket privado `documentos-motos`.
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas, incluindo a tabela privada `precos_motos`, e o bucket `documentos-motos`.
 2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 
 No primeiro acesso administrativo, altere a senha local em **Ajustes** para o mesmo valor forte de `ADMIN_PIN`. Essa senha local é usada para entrar na interface; a API também confere o segredo no servidor antes de ler ou gravar os dados internos.
 
-O endpoint de documentos funciona por meio de `/api/unidades` (Vercel Functions). Sem essas variáveis, a consulta pública em produção e a sincronização em nuvem das unidades informam que o serviço não está configurado; no modo local, os registros permanecem no navegador atual.
+Os endpoints `/api/unidades` e `/api/valores` funcionam como Vercel Functions. Sem essas variáveis, não há sincronização segura em nuvem para unidades ou preços internos; no modo local, os registros permanecem no navegador atual.
 
 ### 3. Deploy na Vercel
 1. Acesse [vercel.com](https://vercel.com) e clique em **"Add New > Project"**.

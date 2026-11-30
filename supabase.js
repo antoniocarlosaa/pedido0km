@@ -91,6 +91,7 @@ const SupabaseDB = {
         Storage.saveMotos(cloudMotos);
         if (typeof renderCatalog === "function") renderCatalog();
         if (typeof renderAdminMotosTable === "function") renderAdminMotosTable();
+        if (typeof renderAdminValores === "function") renderAdminValores();
         console.log(`Sincronizados ${cloudMotos.length} modelos do Supabase.`);
       } else if ((!data || data.length === 0) && state.motos && state.motos.length > 0) {
         // Se a tabela do Supabase estiver vazia, popula automaticamente com as motos padrão locais
@@ -113,6 +114,7 @@ const SupabaseDB = {
         .select(`
           id,
           codigo_pedido,
+          tipo_cliente,
           status,
           loja_nome,
           responsavel_nome,
@@ -154,6 +156,7 @@ const SupabaseDB = {
           data: p.created_at,
           dataPedido: p.data_pedido || (p.created_at ? p.created_at.slice(0, 10) : ""),
           status: p.status || "Recebido",
+          tipoCliente: p.tipo_cliente || "lojista",
           lojista: {
             nome: p.loja_nome || "",
             responsavel: p.responsavel_nome || "",
@@ -316,6 +319,7 @@ const SupabaseDB = {
     const ent = order.entrega || {};
     return {
       codigo_pedido: order.id,
+      tipo_cliente: order.tipoCliente || "lojista",
       status: order.status || "Recebido",
       loja_nome: order.lojista?.nome || "",
       responsavel_nome: order.lojista?.responsavel || "",

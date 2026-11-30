@@ -305,6 +305,13 @@ const Storage = {
   saveUnidades(unidades) {
     localStorage.setItem("b2b_catalogo_unidades", JSON.stringify(unidades));
   },
+  getRetailPrices() {
+    const data = localStorage.getItem("b2b_catalogo_valores_internos");
+    return data ? JSON.parse(data) : {};
+  },
+  saveRetailPrices(prices) {
+    localStorage.setItem("b2b_catalogo_valores_internos", JSON.stringify(prices));
+  },
   getConfig() {
     const data = localStorage.getItem("b2b_catalogo_config");
     let parsed = {};
@@ -330,6 +337,8 @@ const Storage = {
 let state = {
   motos: Storage.getMotos(),
   unidades: Storage.getUnidades(),
+  retailPrices: {},
+  retailPricesLoaded: false,
   cart: Storage.getCart(),
   orders: Storage.getOrders(),
   config: Storage.getConfig(),
@@ -576,7 +585,7 @@ function openMotoDetails(motoId) {
   document.getElementById("modalNomeModelo").textContent = moto.nome;
   document.getElementById("modalAnoVersao").textContent = `Ano/Modelo ${moto.ano} • Cilindrada: ${moto.cilindrada} • 0 KM com NF`;
 
-  // Preços em duas partes
+  // Preços B2B exibidos no catálogo
   document.getElementById("modalPrecoParaFaturar").textContent = formatMoney(moto.precoParaFaturar);
   document.getElementById("modalPrecoFaturado").textContent = formatMoney(moto.precoFaturado);
   
@@ -1103,6 +1112,10 @@ function openAdminPanel() {
   loadAdminConfig();
   switchAdminTab("motos");
   lucide.createIcons();
+  loadAdminRetailPrices().catch(error => {
+    console.error("Erro ao carregar valores internos:", error);
+    showToast(error.message || "Não foi possível carregar os valores internos.");
+  });
   loadCloudUnits().catch(error => {
     console.error("Erro ao carregar unidades:", error);
     showToast(error.message || "Não foi possível carregar as unidades.");
@@ -1116,12 +1129,17 @@ function closeAdminPanel() {
   document.body.classList.remove("overflow-hidden");
   state.isAdminLoggedIn = false;
   state.adminPin = "";
+  state.retailPrices = {};
+  state.retailPricesLoaded = false;
+  document.getElementById("adminValoresTableBody").innerHTML = "";
+  document.getElementById("editMotoPrecoClienteFinal").value = "";
   renderCatalog(); // Atualiza a vitrine se houve alterações
 }
 
 function switchAdminTab(tab) {
   const tabs = {
     motos: { sec: "adminSectionMotos", btn: "adminTabMotos" },
+    valores: { sec: "adminSectionValores", btn: "adminTabValores" },
     unidades: { sec: "adminSectionUnidades", btn: "adminTabUnidades" },
     pedidos: { sec: "adminSectionPedidos", btn: "adminTabPedidos" },
     entregas: { sec: "adminSectionEntregas", btn: "adminTabEntregas" },
@@ -1143,6 +1161,7 @@ function switchAdminTab(tab) {
   if (curBtn) curBtn.classList.add("active");
 
   if (tab === "pedidos") renderAdminPedidos();
+  if (tab === "valores") renderAdminValores();
   if (tab === "unidades") renderAdminUnidades();
   if (tab === "entregas") renderAdminEntregas();
   if (tab === "relatorios") renderAdminRelatorios();
@@ -1156,6 +1175,71 @@ function unitStatusCount(status) {
 
 function canUseInventoryApi() {
   return window.location.protocol === "https:" || window.location.protocol === "http:";
+}
+
+async function loadAdminRetailPrices() {
+  const requestedPin = state.adminPin;
+  if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+    const response = await fetch("/api/valores", {
+      headers: { "x-admin-pin": requestedPin }
+    });
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    const result = await response.json();
+    if (!state.isAdminLoggedIn || state.adminPin !== requestedPin) return;
+    state.retailPrices = Object.fromEntries((result.valores || []).map(row => [
+      row.modelo_id,
+      Number(row.preco_cliente_final) || 0
+    ]));
+  } else {
+    if (!state.isAdminLoggedIn || state.adminPin !== requestedPin) return;
+    state.retailPrices = Storage.getRetailPrices();
+  }
+  state.retailPricesLoaded = true;
+  renderAdminValores();
+}
+
+async function saveAdminRetailPrice(modelId, price) {
+  if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+    const requestedPin = state.adminPin;
+    const response = await fetch("/api/valores", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-pin": requestedPin
+      },
+      body: JSON.stringify({ modeloId: modelId, precoClienteFinal: price })
+    });
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    if (!state.isAdminLoggedIn || state.adminPin !== requestedPin) return;
+  } else {
+    state.retailPrices[modelId] = price;
+    Storage.saveRetailPrices(state.retailPrices);
+  }
+  state.retailPrices[modelId] = price;
+  renderAdminValores();
+}
+
+function renderAdminValores() {
+  const tbody = document.getElementById("adminValoresTableBody");
+  if (!tbody) return;
+  if (!state.retailPricesLoaded && typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+    tbody.innerHTML = `<tr><td colspan="5" class="p-5 text-center text-slate-500">Carregando valores internos...</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.motos.map(moto => {
+    const price = Number(state.retailPrices[moto.id]) || 0;
+    return `
+      <tr class="hover:bg-slate-50">
+        <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(moto.nome)}</td>
+        <td class="py-3 px-4 font-mono">${formatMoney(moto.precoParaFaturar)}</td>
+        <td class="py-3 px-4 font-mono">${formatMoney(moto.precoFaturado)}</td>
+        <td class="py-3 px-4 font-mono font-bold text-emerald-700">${price > 0 ? formatMoney(price) : "Não cadastrado"}</td>
+        <td class="py-3 px-4 text-right">
+          <button onclick="openEditMotoModal('${escapeHtml(moto.id)}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">Editar valores</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
 }
 
 function renderAdminUnidades() {
@@ -1185,7 +1269,7 @@ function renderAdminUnidades() {
   const search = (document.getElementById("adminBuscaUnidade")?.value || "").trim().toLowerCase();
   const status = document.getElementById("adminFiltroUnidadeStatus")?.value || "todos";
   const filtered = state.unidades.filter(unit => {
-    const text = [unit.modelo, unit.chassi, unit.placa, unit.loja, unit.cliente, unit.concessionaria].join(" ").toLowerCase();
+    const text = [unit.modelo, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria].join(" ").toLowerCase();
     return (!search || text.includes(search)) && (status === "todos" || unit.status === status);
   });
   if (!filtered.length) {
@@ -1205,7 +1289,7 @@ function renderAdminUnidades() {
           <div class="flex items-center flex-wrap gap-2"><h4 class="font-bold text-slate-900">${escapeHtml(unit.modelo || "Moto")}</h4>
             <span class="text-[10px] px-2 py-1 rounded-full bg-slate-100 font-bold">${escapeHtml(unit.status)}</span>
           </div>
-          <p class="text-xs text-slate-500 mt-1">${escapeHtml(unit.cor || "")} · ${escapeHtml(unit.ano || "")} · Placa ${escapeHtml(unit.placa || "—")}</p>
+          <p class="text-xs text-slate-500 mt-1">${escapeHtml(unit.cor || "")} · ${escapeHtml(unit.ano || "")} · Renavam ${escapeHtml(unit.renavam || "—")} · Placa ${escapeHtml(unit.placa || "—")}</p>
           <p class="text-xs text-slate-600 mt-1 break-all">Chassi: ${escapeHtml(unit.chassi || "")}</p>
           <p class="text-xs text-slate-500 mt-1">NF ${escapeHtml(unit.numeroNota || "—")} · ${escapeHtml(unit.concessionaria || "Concessionária não informada")} · ${escapeHtml(unit.cidadeCompra || "")}</p>
           <p class="text-xs text-slate-500 mt-1">Venda: ${escapeHtml(unit.cliente || "—")} ${unit.loja ? `(${escapeHtml(unit.loja)})` : ""} · Destino: ${escapeHtml(unit.cidadeDestino || "—")}</p>
@@ -1228,12 +1312,12 @@ function openUnidadeModal(unitId = "") {
   const modelSelect = document.getElementById("unidadeModelo");
   modelSelect.innerHTML = `<option value="">Selecione o modelo</option>` + state.motos.map(moto =>
     `<option value="${escapeHtml(moto.id)}">${escapeHtml(moto.nome)}</option>`
-  ).join("");
+  ).join("") + `<option value="__manual__">Outro modelo (digitar)</option>`;
   const fields = {
-    unidadeModelo: unit?.modeloId || "",
     unidadeCor: unit?.cor || "",
     unidadeAno: unit?.ano || "",
     unidadeChassi: unit?.chassi || "",
+    unidadeRenavam: unit?.renavam || "",
     unidadePlaca: unit?.placa || "",
     unidadeStatus: unit?.status || "Comprada",
     unidadeNota: unit?.numeroNota || "",
@@ -1249,6 +1333,12 @@ function openUnidadeModal(unitId = "") {
     unidadeDataEntrega: unit?.dataEntrega || ""
   };
   Object.entries(fields).forEach(([id, value]) => { document.getElementById(id).value = value; });
+  const manualModel = !unit?.modeloId && !!unit?.modelo;
+  modelSelect.value = manualModel ? "__manual__" : (unit?.modeloId || "");
+  document.getElementById("unidadeModeloManual").value = manualModel ? unit.modelo : "";
+  toggleManualUnitModel();
+  document.getElementById("unidadeNfeImportStatus").textContent =
+    "O arquivo é lido localmente; confira os campos extraídos antes de salvar.";
   const modal = document.getElementById("modalUnidadeMoto");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
@@ -1259,6 +1349,134 @@ function closeUnidadeModal() {
   const modal = document.getElementById("modalUnidadeMoto");
   modal.classList.add("hidden");
   modal.classList.remove("flex");
+}
+
+function toggleManualUnitModel() {
+  const manual = document.getElementById("unidadeModelo").value === "__manual__";
+  const input = document.getElementById("unidadeModeloManual");
+  input.classList.toggle("hidden", !manual);
+  input.required = manual;
+}
+
+function findXmlElement(parent, localName) {
+  return Array.from(parent.getElementsByTagName("*")).find(element => element.localName === localName) || null;
+}
+
+function getXmlText(parent, localName) {
+  return (findXmlElement(parent, localName)?.textContent || "").trim();
+}
+
+function normalizeModelName(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function handleNfeXmlImport(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    showToast("O XML da NF-e deve ter até 5 MB.");
+    event.target.value = "";
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onerror = () => showToast("Não foi possível ler o XML selecionado.");
+  reader.onload = () => {
+    try {
+      const documentXml = new DOMParser().parseFromString(String(reader.result || ""), "application/xml");
+      if (documentXml.getElementsByTagName("parsererror").length) {
+        throw new Error("O arquivo selecionado não contém um XML válido.");
+      }
+
+      const details = Array.from(documentXml.getElementsByTagName("*"))
+        .filter(element => element.localName === "det");
+      const detail = details.find(element => findXmlElement(element, "veicProd")) || details[0];
+      const product = detail ? findXmlElement(detail, "prod") : null;
+      const vehicle = product ? findXmlElement(product, "veicProd") : null;
+      const modelName = product ? getXmlText(product, "xProd") : "";
+      const chassis = vehicle ? getXmlText(vehicle, "chassi") : "";
+      const renavam = vehicle
+        ? (getXmlText(vehicle, "nRENAVAM") || getXmlText(vehicle, "nRenavam")
+          || getXmlText(vehicle, "renavam") || getXmlText(vehicle, "RENAVAM"))
+        : "";
+      const color = vehicle ? (getXmlText(vehicle, "xCor") || getXmlText(vehicle, "cCor")) : "";
+      const plate = vehicle ? (getXmlText(vehicle, "placa") || getXmlText(vehicle, "placaVeiculo")) : "";
+      const yearMade = vehicle ? getXmlText(vehicle, "anoFab") : "";
+      const yearModel = vehicle ? getXmlText(vehicle, "anoMod") : "";
+      const invoiceInfo = findXmlElement(documentXml, "ide");
+      const issuer = findXmlElement(documentXml, "emit");
+      const issuerAddress = issuer ? findXmlElement(issuer, "enderEmit") : null;
+      const invoiceDate = invoiceInfo
+        ? (getXmlText(invoiceInfo, "dhEmi") || getXmlText(invoiceInfo, "dEmi")).slice(0, 10)
+        : "";
+      const extracted = [];
+
+      if (modelName) {
+        const normalized = normalizeModelName(modelName);
+        const match = state.motos.find(moto => {
+          const knownName = normalizeModelName(moto.nome);
+          return normalized.includes(knownName) || knownName.includes(normalized);
+        });
+        if (match) {
+          document.getElementById("unidadeModelo").value = match.id;
+          document.getElementById("unidadeModeloManual").value = "";
+        } else {
+          document.getElementById("unidadeModelo").value = "__manual__";
+          document.getElementById("unidadeModeloManual").value = modelName;
+        }
+        toggleManualUnitModel();
+        extracted.push("modelo");
+      }
+      if (color) {
+        document.getElementById("unidadeCor").value = color;
+        extracted.push("cor");
+      }
+      if (chassis) {
+        document.getElementById("unidadeChassi").value = chassis;
+        extracted.push("chassi");
+      }
+      if (renavam) {
+        document.getElementById("unidadeRenavam").value = renavam.replace(/\D/g, "");
+        extracted.push("Renavam");
+      }
+      if (plate) {
+        document.getElementById("unidadePlaca").value = plate;
+        extracted.push("placa");
+      }
+      if (yearMade || yearModel) {
+        document.getElementById("unidadeAno").value = [yearMade, yearModel].filter(Boolean).join("/");
+        extracted.push("ano/modelo");
+      }
+      if (invoiceInfo && getXmlText(invoiceInfo, "nNF")) {
+        document.getElementById("unidadeNota").value = getXmlText(invoiceInfo, "nNF");
+        extracted.push("número da nota");
+      }
+      if (issuer && getXmlText(issuer, "xNome")) {
+        document.getElementById("unidadeConcessionaria").value = getXmlText(issuer, "xNome");
+        extracted.push("emitente");
+      }
+      if (issuerAddress && getXmlText(issuerAddress, "xMun")) {
+        document.getElementById("unidadeCidadeCompra").value = getXmlText(issuerAddress, "xMun");
+        extracted.push("cidade");
+      }
+      if (invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
+        document.getElementById("unidadeDataFaturamento").value = invoiceDate;
+        extracted.push("data");
+      }
+
+      const status = extracted.length
+        ? `Importado localmente: ${extracted.join(", ")}. Confira os dados antes de salvar.`
+        : "Nenhum dado compatível foi encontrado no XML. Preencha os campos manualmente.";
+      document.getElementById("unidadeNfeImportStatus").textContent = status;
+      showToast(extracted.length ? "Dados da NF-e preenchidos. Confira antes de salvar." : "Não foram encontrados dados para preencher.");
+    } catch (error) {
+      console.error("Erro ao interpretar XML da NF-e:", error);
+      document.getElementById("unidadeNfeImportStatus").textContent = error.message;
+      showToast(error.message || "Não foi possível interpretar o XML da NF-e.");
+    }
+  };
+  reader.readAsText(file);
 }
 
 function readDocumentFile(file) {
@@ -1284,6 +1502,13 @@ async function handleSaveUnidade(event) {
   const oldUnit = state.unidades.find(unit => unit.id === existingId);
   const selectedModelId = document.getElementById("unidadeModelo").value;
   const selectedModel = state.motos.find(moto => moto.id === selectedModelId);
+  const manualModel = selectedModelId === "__manual__"
+    ? document.getElementById("unidadeModeloManual").value.trim()
+    : "";
+  if (selectedModelId === "__manual__" && !manualModel) {
+    alert("Informe o modelo do veículo.");
+    return;
+  }
   const chassi = document.getElementById("unidadeChassi").value.replace(/[^A-Z0-9]/gi, "").toUpperCase();
   if (state.unidades.some(unit => unit.chassi.toUpperCase() === chassi && unit.id !== existingId)) {
     alert("Já existe uma unidade cadastrada com esse chassi.");
@@ -1300,11 +1525,12 @@ async function handleSaveUnidade(event) {
           const random = Math.random() * 16 | 0;
           return (character === "x" ? random : (random & 0x3 | 0x8)).toString(16);
         })),
-      modeloId: selectedModelId,
-      modelo: selectedModel?.nome || oldUnit?.modelo || "",
+      modeloId: selectedModel ? selectedModel.id : "",
+      modelo: selectedModel?.nome || manualModel || oldUnit?.modelo || "",
       cor: document.getElementById("unidadeCor").value.trim(),
       ano: document.getElementById("unidadeAno").value.trim(),
       chassi,
+      renavam: document.getElementById("unidadeRenavam").value.replace(/\D/g, ""),
       placa: document.getElementById("unidadePlaca").value.replace(/[^A-Z0-9]/gi, "").toUpperCase(),
       status: document.getElementById("unidadeStatus").value,
       numeroNota: document.getElementById("unidadeNota").value.trim(),
@@ -1533,9 +1759,14 @@ function deleteMoto(motoId) {
 
   if (confirm(`Tem certeza que deseja excluir o modelo "${moto.nome}" do catálogo?`)) {
     state.motos = state.motos.filter(m => m.id !== motoId);
+    delete state.retailPrices[motoId];
+    if (typeof SupabaseDB === "undefined" || !SupabaseDB.isReady()) {
+      Storage.saveRetailPrices(state.retailPrices);
+    }
     Storage.saveMotos(state.motos);
     if (typeof SupabaseDB !== "undefined") SupabaseDB.deleteMoto(motoId);
     renderAdminMotosTable();
+    renderAdminValores();
     showToast("Modelo excluído com sucesso.");
   }
 }
@@ -1563,6 +1794,9 @@ function openEditMotoModal(motoId = null) {
     document.getElementById("editMotoDisponibilidade").value = moto.disponibilidade;
     document.getElementById("editMotoPrecoParaFaturar").value = formatPriceInput(moto.precoParaFaturar);
     document.getElementById("editMotoPrecoFaturado").value = formatPriceInput(moto.precoFaturado);
+    document.getElementById("editMotoPrecoClienteFinal").value = state.retailPrices[moto.id]
+      ? formatPriceInput(state.retailPrices[moto.id])
+      : "";
     document.getElementById("editMotoDestaque").checked = !!moto.destaque;
     document.getElementById("editMotoCores").value = moto.cores ? moto.cores.join(", ") : "";
 
@@ -1581,6 +1815,7 @@ function openEditMotoModal(motoId = null) {
     document.getElementById("editMotoMarca").value = "Honda";
     document.getElementById("editMotoAno").value = "2025/2025";
     document.getElementById("editMotoDisponibilidade").value = "Pronta Entrega";
+    document.getElementById("editMotoPrecoClienteFinal").value = "";
     document.getElementById("editMotoDestaque").checked = false;
     state.editingMotoPhotoList = [];
   }
@@ -1712,6 +1947,10 @@ function compressMotoPhoto(file) {
 // Salva a motocicleta (cria ou atualiza)
 async function handleSaveMoto(e) {
   e.preventDefault();
+  if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady() && !state.retailPricesLoaded) {
+    showToast("Aguarde o carregamento dos valores internos antes de salvar.");
+    return;
+  }
   const motosBeforeSave = state.motos.slice();
 
   const id = document.getElementById("editMotoId").value;
@@ -1722,7 +1961,10 @@ async function handleSaveMoto(e) {
   const disponibilidade = document.getElementById("editMotoDisponibilidade").value;
   const precoParaFaturar = parsePriceInput(document.getElementById("editMotoPrecoParaFaturar").value);
   const precoFaturado = parsePriceInput(document.getElementById("editMotoPrecoFaturado").value);
-  if (!Number.isFinite(precoParaFaturar) || !Number.isFinite(precoFaturado) || precoParaFaturar < 0 || precoFaturado < 0) {
+  const retailPriceValue = document.getElementById("editMotoPrecoClienteFinal").value.trim();
+  const precoClienteFinal = retailPriceValue ? parsePriceInput(retailPriceValue) : 0;
+  if (!Number.isFinite(precoParaFaturar) || !Number.isFinite(precoFaturado)
+    || !Number.isFinite(precoClienteFinal) || precoParaFaturar < 0 || precoFaturado < 0 || precoClienteFinal < 0) {
     alert("Informe preços válidos, por exemplo: 14.500 ou 14.500,50.");
     return;
   }
@@ -1819,8 +2061,17 @@ async function handleSaveMoto(e) {
     console.warn("Moto salva na nuvem, mas o cache local está cheio:", error);
   }
 
+  try {
+    await saveAdminRetailPrice(savedMoto.id, precoClienteFinal);
+  } catch (error) {
+    console.error("Erro ao salvar preço interno para cliente final:", error);
+    showToast(`Modelo salvo, mas o preço interno não foi salvo: ${error.message}`);
+    return;
+  }
+
   closeEditMotoModal();
   renderAdminMotosTable();
+  renderAdminValores();
   renderCatalog();
   showToast(localSaveFailed
     ? "Moto salva na nuvem; o armazenamento local está cheio."
@@ -1872,6 +2123,7 @@ function normalizeOrder(raw) {
     data: o.data || new Date().toISOString(),
     dataPedido: o.dataPedido || fallbackDate,
     status: o.status || "Recebido",
+    tipoCliente: o.tipoCliente === "cliente_final" ? "cliente_final" : "lojista",
     lojista: {
       nome: loj.nome || "",
       responsavel: loj.responsavel || "",
@@ -1961,6 +2213,12 @@ function renderAdminPedidos() {
   state.orders = (state.orders || []).map(normalizeOrder);
   const badge = document.getElementById("adminTotalPedidosBadge");
   if (badge) badge.textContent = state.orders.length;
+  const pendingBadge = document.getElementById("adminPedidosPendentes");
+  if (pendingBadge) {
+    pendingBadge.textContent = state.orders.filter(order =>
+      !["Faturado", "Enviado", "Cancelado"].includes(order.status)
+    ).length;
+  }
 
   const filterStatusEl = document.getElementById("adminFilterStatusPedido");
   const filterPagEl = document.getElementById("adminFilterPagamentoPedido");
@@ -2023,6 +2281,7 @@ function renderAdminPedidos() {
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-mono font-black text-slate-900 text-sm sm:text-base">#${escapeHtml(order.id)}</span>
             <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${statusClass}">${escapeHtml(order.status)}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${order.tipoCliente === "cliente_final" ? "bg-emerald-100 text-emerald-800" : "bg-indigo-100 text-indigo-800"}">${order.tipoCliente === "cliente_final" ? "Cliente final" : "Lojista"}</span>
             ${getDeliveryStatusBadgeHtml(order.entrega.status)}
           </div>
           <div class="text-xs text-slate-500">
@@ -2156,6 +2415,7 @@ function openAdminOrderModal(orderId = null) {
     const order = normalizeOrder(state.orders.find(o => o.id === orderId));
     document.getElementById("modalAdminOrderTitle").textContent = `Editar Pedido #${order.id}`;
     document.getElementById("adminOrderEditId").value = order.id;
+    document.getElementById("adminOrderTipoCliente").value = order.tipoCliente;
     document.getElementById("adminOrderLojaNome").value = order.lojista.nome || "";
     document.getElementById("adminOrderData").value = order.dataPedido || getTodayISO();
     document.getElementById("adminOrderResponsavel").value = order.lojista.responsavel || "";
@@ -2182,6 +2442,7 @@ function openAdminOrderModal(orderId = null) {
   } else {
     document.getElementById("modalAdminOrderTitle").textContent = "Cadastrar Novo Pedido";
     document.getElementById("adminOrderEditId").value = "";
+    document.getElementById("adminOrderTipoCliente").value = "lojista";
     document.getElementById("adminOrderData").value = getTodayISO();
     document.getElementById("adminOrderPagMomento").value = "Na entrega";
     document.getElementById("adminOrderPagFaturamento").value = "Pra faturar";
@@ -2190,6 +2451,7 @@ function openAdminOrderModal(orderId = null) {
     adminOrderDraftItems = [createEmptyOrderItemDraft()];
   }
 
+  updateAdminOrderCustomerLabels();
   renderAdminOrderItemRows();
   modal.classList.remove("hidden");
   modal.classList.add("flex");
@@ -2205,16 +2467,47 @@ function closeAdminOrderModal() {
 
 function createEmptyOrderItemDraft() {
   const firstMoto = state.motos && state.motos[0];
+  const type = document.getElementById("adminOrderTipoCliente")?.value || "lojista";
   return {
     id: firstMoto ? firstMoto.id : "",
     nome: firstMoto ? firstMoto.nome : "",
     cor: firstMoto && firstMoto.cores && firstMoto.cores[0] ? firstMoto.cores[0] : "Padrão",
     ano: firstMoto ? firstMoto.ano : "2025/2025",
     quantidade: 1,
-    precoUnitario: firstMoto ? Number(firstMoto.precoFaturado) : 0,
+    precoUnitario: firstMoto ? getAdminOrderReferencePrice(firstMoto.id, type) : 0,
     precoParaFaturar: firstMoto ? Number(firstMoto.precoParaFaturar) : null,
     foto: firstMoto && firstMoto.photos && firstMoto.photos[0] ? firstMoto.photos[0] : ""
   };
+}
+
+function getAdminOrderReferencePrice(modelId, type) {
+  const moto = state.motos.find(item => item.id === modelId);
+  if (!moto) return 0;
+  return type === "cliente_final"
+    ? Number(state.retailPrices[modelId]) || 0
+    : Number(moto.precoFaturado) || 0;
+}
+
+function updateAdminOrderCustomerLabels() {
+  const type = document.getElementById("adminOrderTipoCliente").value;
+  const label = document.getElementById("adminOrderNomeLabel");
+  const responsibleLabel = document.getElementById("adminOrderResponsavelLabel");
+  const nameInput = document.getElementById("adminOrderLojaNome");
+  const isRetailCustomer = type === "cliente_final";
+  label.textContent = isRetailCustomer ? "Nome do cliente *" : "Nome da loja *";
+  responsibleLabel.textContent = isRetailCustomer ? "Contato adicional (opcional)" : "Responsável da loja (opcional)";
+  nameInput.placeholder = isRetailCustomer ? "Ex: João da Silva" : "Ex: Moto Sul";
+}
+
+function changeAdminOrderCustomerType(type) {
+  updateAdminOrderCustomerLabels();
+  for (const item of adminOrderDraftItems) {
+    const moto = state.motos.find(candidate => candidate.id === item.id);
+    if (!moto) continue;
+    item.precoUnitario = getAdminOrderReferencePrice(moto.id, type);
+    item.precoParaFaturar = Number(moto.precoParaFaturar) || null;
+  }
+  renderAdminOrderItemRows();
 }
 
 function addAdminOrderItemRow() {
@@ -2241,7 +2534,8 @@ function updateAdminOrderItemField(index, field, value) {
       row.id = found.id;
       row.nome = found.nome;
       row.ano = found.ano;
-      row.precoUnitario = Number(found.precoFaturado) || 0;
+      const type = document.getElementById("adminOrderTipoCliente").value;
+      row.precoUnitario = getAdminOrderReferencePrice(found.id, type);
       row.precoParaFaturar = Number(found.precoParaFaturar) || null;
       row.foto = (found.photos && found.photos[0]) ? found.photos[0] : "";
       if (found.cores && found.cores.length > 0 && !found.cores.includes(row.cor)) {
@@ -2264,6 +2558,32 @@ function updateAdminOrderItemField(index, field, value) {
     row[field] = value;
   }
   updateAdminOrderTotalsPreview();
+  if (field === "precoUnitario") updateAdminOrderPriceNote(index);
+}
+
+function updateAdminOrderPriceNote(index) {
+  const item = adminOrderDraftItems[index];
+  const note = document.getElementById(`adminOrderPriceNote${index}`);
+  if (!item || !note) return;
+  const moto = state.motos.find(candidate => candidate.id === item.id);
+  if (!moto) {
+    note.textContent = "Sem preço de tabela; informe o valor negociado.";
+    return;
+  }
+  const type = document.getElementById("adminOrderTipoCliente").value;
+  const reference = getAdminOrderReferencePrice(moto.id, type);
+  if (reference <= 0) {
+    note.textContent = Number(item.precoUnitario) > 0
+      ? "Valor negociado informado; cadastre também o preço de referência."
+      : `${type === "cliente_final" ? "Preço para cliente final" : "Preço faturado ao lojista"} não cadastrado; informe o valor negociado.`;
+    return;
+  }
+  const difference = reference - Number(item.precoUnitario || 0);
+  note.textContent = difference > 0
+    ? `Desconto de ${formatMoney(difference)} por unidade`
+    : difference < 0
+      ? `${formatMoney(Math.abs(difference))} acima da referência`
+      : "Sem desconto sobre o preço de referência";
 }
 
 function updateAdminOrderTotalsPreview() {
@@ -2315,8 +2635,9 @@ function renderAdminOrderItemRows() {
             <input type="number" min="1" required value="${item.quantidade}" oninput="updateAdminOrderItemField(${idx}, 'quantidade', this.value)" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-900">
           </div>
           <div class="sm:col-span-2">
-            <label class="block text-[10px] font-bold text-slate-500 mb-1">Valor Unit. (R$)</label>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Valor negociado por unidade (R$)</label>
             <input type="number" step="0.01" min="0" value="${item.precoUnitario}" oninput="updateAdminOrderItemField(${idx}, 'precoUnitario', this.value)" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800">
+            <p id="adminOrderPriceNote${idx}" class="mt-1 text-[10px] text-slate-500"></p>
           </div>
         </div>
       </div>
@@ -2324,6 +2645,7 @@ function renderAdminOrderItemRows() {
   }).join("");
 
   updateAdminOrderTotalsPreview();
+  adminOrderDraftItems.forEach((item, index) => updateAdminOrderPriceNote(index));
   lucide.createIcons();
 }
 
@@ -2331,6 +2653,7 @@ function handleSaveAdminOrder(e) {
   e.preventDefault();
 
   const editId = document.getElementById("adminOrderEditId").value.trim();
+  const tipoCliente = document.getElementById("adminOrderTipoCliente").value;
   const lojaNome = document.getElementById("adminOrderLojaNome").value.trim();
   const dataPedido = document.getElementById("adminOrderData").value || getTodayISO();
   const responsavel = document.getElementById("adminOrderResponsavel").value.trim();
@@ -2364,6 +2687,10 @@ function handleSaveAdminOrder(e) {
     alert("Adicione pelo menos uma moto válida ao pedido.");
     return;
   }
+  if (tipoCliente === "cliente_final" && validItems.some(item => item.precoUnitario <= 0)) {
+    alert("Informe um preço válido para cada moto. Cadastre o preço para cliente final na aba Valores ou ajuste o valor negociado.");
+    return;
+  }
 
   let cidade = cidadeUfRaw;
   let uf = "";
@@ -2382,6 +2709,7 @@ function handleSaveAdminOrder(e) {
       const existing = normalizeOrder(state.orders[idx]);
       const updated = normalizeOrder({
         ...existing,
+        tipoCliente,
         dataPedido,
         status: statusComercial,
         lojista: {
@@ -2413,6 +2741,7 @@ function handleSaveAdminOrder(e) {
     const orderId = "PED-" + Math.floor(10000 + Math.random() * 90000);
     const newOrder = normalizeOrder({
       id: orderId,
+      tipoCliente,
       data: new Date().toISOString(),
       dataPedido,
       status: statusComercial,
@@ -3496,6 +3825,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Abas Admin
   document.getElementById("adminTabMotos").addEventListener("click", () => switchAdminTab("motos"));
+  document.getElementById("adminTabValores").addEventListener("click", () => switchAdminTab("valores"));
   document.getElementById("adminTabUnidades").addEventListener("click", () => switchAdminTab("unidades"));
   document.getElementById("adminTabPedidos").addEventListener("click", () => switchAdminTab("pedidos"));
   document.getElementById("adminTabEntregas").addEventListener("click", () => switchAdminTab("entregas"));
@@ -3511,6 +3841,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnFecharUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("btnCancelarUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("formUnidadeMoto").addEventListener("submit", handleSaveUnidade);
+  document.getElementById("unidadeModelo").addEventListener("change", toggleManualUnitModel);
+  document.getElementById("unidadeArquivoXmlNfe").addEventListener("change", handleNfeXmlImport);
   document.getElementById("adminBuscaUnidade").addEventListener("input", renderAdminUnidades);
   document.getElementById("adminFiltroUnidadeStatus").addEventListener("change", renderAdminUnidades);
   document.getElementById("adminUnidadesLista").addEventListener("click", event => {
@@ -3526,6 +3858,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnCloseAdminOrder").addEventListener("click", closeAdminOrderModal);
   document.getElementById("btnCancelAdminOrder").addEventListener("click", closeAdminOrderModal);
   document.getElementById("btnAddOrderItemRow").addEventListener("click", addAdminOrderItemRow);
+  document.getElementById("adminOrderTipoCliente").addEventListener("change", event => {
+    changeAdminOrderCustomerType(event.target.value);
+  });
   document.getElementById("formAdminOrder").addEventListener("submit", handleSaveAdminOrder);
 
   // Gestão Entregas Admin

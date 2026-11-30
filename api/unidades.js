@@ -190,11 +190,12 @@ function toDatabaseRow(unit) {
   if (!unit || typeof unit !== "object") throw new Error("Dados da unidade inválidos.");
   if (!unit.id || !/^[0-9a-f-]{36}$/i.test(unit.id)) throw new Error("Identificador de unidade inválido.");
   const chassi = typeof unit.chassi === "string" ? unit.chassi.replace(/[^A-Z0-9]/gi, "").toUpperCase() : "";
+  const renavam = typeof unit.renavam === "string" ? unit.renavam.replace(/\D/g, "") : "";
   const placa = typeof unit.placa === "string" ? unit.placa.replace(/[^A-Z0-9]/gi, "").toUpperCase() : "";
   if (typeof unit.modelo !== "string" || !unit.modelo.trim() || !chassi || !unit.status || !ALLOWED_STATUSES.has(unit.status)) {
     throw new Error("Preencha modelo, chassi e status válidos.");
   }
-  if (chassi.length > 40 || placa.length > 10) throw new Error("Chassi ou placa excede o limite permitido.");
+  if (chassi.length > 40 || renavam.length > 20 || placa.length > 10) throw new Error("Chassi, Renavam ou placa excede o limite permitido.");
   if (["Vendida", "Entregue"].includes(unit.status) && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
     throw new Error("Informe a data da venda e o cliente ou a loja.");
   }
@@ -211,6 +212,7 @@ function toDatabaseRow(unit) {
     cor: unit.cor || "",
     ano: unit.ano || "",
     chassi,
+    renavam,
     placa,
     status: unit.status,
     numero_nota: unit.numeroNota || "",
@@ -239,6 +241,7 @@ function fromDatabaseRow(row) {
     cor: row.cor,
     ano: row.ano,
     chassi: row.chassi,
+    renavam: row.renavam || "",
     placa: row.placa,
     status: row.status,
     numeroNota: row.numero_nota,

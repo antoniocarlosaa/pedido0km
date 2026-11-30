@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS public.motocicletas (
 CREATE TABLE IF NOT EXISTS public.pedidos (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     codigo_pedido VARCHAR(20) UNIQUE NOT NULL, -- Ex: 'PED-54812'
+    tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista',
     status VARCHAR(50) NOT NULL DEFAULT 'Recebido', 
     -- Status: 'Recebido', 'Em análise', 'Aprovado', 'Separando pedido', 'Faturado', 'Enviado', 'Cancelado'
     
@@ -65,6 +66,9 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+ALTER TABLE public.pedidos
+ADD COLUMN IF NOT EXISTS tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista';
+
 -- 3. TABELA DE ITENS DO PEDIDO
 CREATE TABLE IF NOT EXISTS public.itens_pedido (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -90,6 +94,7 @@ CREATE TABLE IF NOT EXISTS public.unidades_motos (
     ano VARCHAR(20) NOT NULL DEFAULT '',
     chassi VARCHAR(40) NOT NULL UNIQUE,
     chassi_ultimos5 VARCHAR(5) GENERATED ALWAYS AS (RIGHT(chassi, 5)) STORED,
+    renavam VARCHAR(20) NOT NULL DEFAULT '',
     placa VARCHAR(10) NOT NULL DEFAULT '',
     status VARCHAR(20) NOT NULL DEFAULT 'Comprada'
         CHECK (status IN ('Comprada', 'Recebida', 'Disponível', 'Vendida', 'Entregue')),
@@ -111,9 +116,24 @@ CREATE TABLE IF NOT EXISTS public.unidades_motos (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS renavam VARCHAR(20) NOT NULL DEFAULT '';
+
+-- Valores de cliente final ficam em tabela privada; não há política para anon/authenticated.
+CREATE TABLE IF NOT EXISTS public.precos_motos (
+    modelo_id VARCHAR(100) PRIMARY KEY REFERENCES public.motocicletas(id) ON DELETE CASCADE,
+    preco_cliente_final NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (preco_cliente_final >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.precos_motos ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.precos_motos FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.precos_motos TO service_role;
+
 CREATE INDEX IF NOT EXISTS idx_unidades_motos_status ON public.unidades_motos(status);
 CREATE INDEX IF NOT EXISTS idx_unidades_motos_placa ON public.unidades_motos(placa);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unidades_motos_placa_unica ON public.unidades_motos(placa) WHERE placa <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_unidades_motos_renavam_unico ON public.unidades_motos(renavam) WHERE renavam <> '';
 CREATE INDEX IF NOT EXISTS idx_unidades_motos_chassi_ultimos ON public.unidades_motos(chassi_ultimos5);
 
 ALTER TABLE public.unidades_motos ENABLE ROW LEVEL SECURITY;
