@@ -409,6 +409,14 @@ const getAvailabilityBadge = (status) => {
       return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
         <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Poucas Unidades
       </span>`;
+    case "Sob Reserva":
+      return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-200">
+        <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> Sob Reserva
+      </span>`;
+    case "Disponível para pedidos":
+      return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Disponível para pedidos
+      </span>`;
     case "Sob Encomenda":
       return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
         <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Sob Encomenda
@@ -449,6 +457,7 @@ function normalizeMotoColor(color) {
 }
 
 function getMotoColorAvailability(moto, color) {
+  if (moto.disponibilidade === "Sob Reserva") return "Sob Reserva";
   const savedStatuses = Object.entries(moto.disponibilidadeCores || {});
   const savedStatus = savedStatuses.find(([savedColor]) => normalizeMotoColor(savedColor) === normalizeMotoColor(color));
   if (savedStatus && COLOR_AVAILABILITY_STATUSES.includes(savedStatus[1])) return savedStatus[1];
@@ -456,6 +465,7 @@ function getMotoColorAvailability(moto, color) {
 }
 
 function hasAvailableMotoColor(moto) {
+  if (moto.disponibilidade === "Sob Reserva") return false;
   const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
   return colors.some(color => getMotoColorAvailability(moto, color) === "Disponível");
 }
@@ -2277,7 +2287,9 @@ function renderMotoColorAvailability(savedStatuses = {}, draftStatuses = []) {
   const savedEntries = Object.entries(savedStatuses || {});
   const defaultStatus = ["Esgotado", "Indisponível"].includes(document.getElementById("editMotoDisponibilidade").value)
     ? "Esgotado"
-    : "Disponível";
+    : document.getElementById("editMotoDisponibilidade").value === "Sob Reserva"
+      ? "Sob Reserva"
+      : "Disponível";
   container.innerHTML = colors.map((color, index) => {
     const savedEntry = savedEntries.find(([savedColor]) => normalizeMotoColor(savedColor) === normalizeMotoColor(color));
     const savedStatus = savedEntry && COLOR_AVAILABILITY_STATUSES.includes(savedEntry[1]) ? savedEntry[1] : defaultStatus;
@@ -3061,6 +3073,8 @@ function renderAdminPedidos() {
     let statusClass = "bg-slate-100 text-slate-700 border-slate-200";
     if (order.status === "Recebido") statusClass = "bg-blue-100 text-blue-800 border-blue-200";
     if (order.status === "Em análise") statusClass = "bg-amber-100 text-amber-800 border-amber-200";
+    if (order.status === "Sob Reserva") statusClass = "bg-orange-100 text-orange-800 border-orange-200";
+    if (order.status === "Disponível para pedidos") statusClass = "bg-emerald-100 text-emerald-800 border-emerald-200";
     if (order.status === "Aprovado") statusClass = "bg-emerald-100 text-emerald-800 border-emerald-200";
     if (order.status === "Faturado") statusClass = "bg-purple-100 text-purple-800 border-purple-200";
     if (order.status === "Em trânsito") statusClass = "bg-cyan-100 text-cyan-800 border-cyan-200";
@@ -3140,6 +3154,8 @@ function renderAdminPedidos() {
               <option value="Recebido" ${order.status === "Recebido" ? "selected" : ""}>Recebido</option>
               <option value="Em análise" ${order.status === "Em análise" ? "selected" : ""}>Em análise</option>
               <option value="Aprovado" ${order.status === "Aprovado" ? "selected" : ""}>Aprovado</option>
+              <option value="Sob Reserva" ${order.status === "Sob Reserva" ? "selected" : ""}>Sob Reserva</option>
+              <option value="Disponível para pedidos" ${order.status === "Disponível para pedidos" ? "selected" : ""}>Disponível para pedidos</option>
               <option value="Separando pedido" ${order.status === "Separando pedido" ? "selected" : ""}>Separando pedido</option>
               <option value="Faturado" ${order.status === "Faturado" ? "selected" : ""}>Faturado</option>
               <option value="Em trânsito" ${order.status === "Em trânsito" ? "selected" : ""}>Em trânsito</option>

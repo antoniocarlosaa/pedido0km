@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS public.motocicletas (
     cilindrada VARCHAR(50) NOT NULL,
     preco_para_faturar NUMERIC(12, 2) NOT NULL DEFAULT 0.00, -- Custo base / fábrica
     preco_faturado NUMERIC(12, 2) NOT NULL DEFAULT 0.00,      -- Preço atacado lojista
-    disponibilidade VARCHAR(50) NOT NULL DEFAULT 'Pronta Entrega', -- 'Pronta Entrega', 'Poucas Unidades', 'Sob Encomenda', 'Esgotado', 'Indisponível'
+    disponibilidade VARCHAR(50) NOT NULL DEFAULT 'Pronta Entrega', -- 'Pronta Entrega', 'Disponível para pedidos', 'Sob Reserva', 'Poucas Unidades', 'Sob Encomenda', 'Esgotado', 'Indisponível'
     destaque BOOLEAN NOT NULL DEFAULT false,
     tag VARCHAR(40) NOT NULL DEFAULT '',
     cores TEXT[] DEFAULT ARRAY['Padrão']::TEXT[],
@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
     codigo_pedido VARCHAR(20) UNIQUE NOT NULL, -- Ex: 'PED-54812'
     tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista',
     status VARCHAR(50) NOT NULL DEFAULT 'Recebido', 
-    -- Status: 'Recebido', 'Em análise', 'Aprovado', 'Separando pedido', 'Faturado', 'Em trânsito', 'Enviado', 'Cancelado'
+    -- Status: 'Recebido', 'Em análise', 'Aprovado', 'Sob Reserva', 'Disponível para pedidos', 'Separando pedido', 'Faturado', 'Em trânsito', 'Enviado', 'Cancelado'
     
     -- Dados cadastrais do Lojista
     loja_nome VARCHAR(200) NOT NULL,

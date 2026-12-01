@@ -13,7 +13,7 @@ Desenvolvido com identidade visual própria, **fundo predominantemente branco**,
 - **Visual direto sem categorias complexas:** todos os modelos ficam visíveis imediatamente na tela principal com aproveitamento total de espaço.
 - **Cards compactos e padronizados:** foto principal em destaque, marca, modelo, ano/modelo, cilindrada, disponibilidade em estoque e botões de ação rápida.
 - **Busca instantânea:** pesquise em tempo real por modelo, cilindrada ou marca.
-- **Filtros e ordenação:** por status de estoque (*Pronta Entrega*, *Poucas Unidades*, *Sob Encomenda*) e ordenação por destaques, menor/maior preço ou cilindrada.
+- **Filtros e ordenação:** por status de estoque (*Pronta Entrega*, *Disponível para pedidos*, *Sob Reserva*, *Poucas Unidades*, *Sob Encomenda*) e ordenação por destaques, menor/maior preço ou cilindrada.
 
 ---
 
@@ -85,14 +85,14 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Escolher uma tag para a vitrine: **Lançamento**, **Muito Procurada**, **Mais Vendida** ou **Promoção**.
   - Alterar *Preço para Faturar* e *Preço Faturado*.
   - O preço para cliente final é interno e pode ser consultado na aba **Valores**; ele não é enviado ao catálogo público.
-  - Definir disponibilidade (Pronta Entrega, Poucas Unidades, Sob Encomenda, Esgotado).
+  - Definir disponibilidade (Pronta Entrega, Disponível para pedidos, Sob Reserva, Poucas Unidades, Sob Encomenda, Esgotado).
   - Destacar modelo como "Condição Especial / Promoção".
   - Excluir modelos.
 - **Aba Pedidos Recebidos:**
   - Pedidos manuais distinguem **Cliente final** de **Lojista**, aplicam o preço de referência correspondente e permitem ajustar o valor negociado por unidade.
   - A aba mostra a quantidade de pedidos pendentes (todos, exceto *Faturado*, *Enviado* e *Cancelado*).
   - Visualizar todas as solicitações enviadas pelos revendedores.
-  - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Separando pedido*, *Faturado*, *Em trânsito*, *Enviado*, *Cancelado*.
+  - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Sob Reserva*, *Disponível para pedidos*, *Separando pedido*, *Faturado*, *Em trânsito*, *Enviado*, *Cancelado*.
   - Contato em 1 clique direto no WhatsApp do lojista solicitante.
   - Alteração de status com salvamento imediato.
 - **Aba Ajustes & Backup:**
