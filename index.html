@@ -849,13 +849,19 @@
             <i data-lucide="plus" class="w-4 h-4"></i> Cadastrar compra
           </button>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <input id="adminBuscaUnidade" placeholder="Buscar modelo, chassi, placa ou loja..." class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs">
           <select id="adminFiltroUnidadeStatus" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs">
             <option value="todos">Todos os status</option>
             <option>Comprada</option><option>Recebida</option><option>Disponível</option><option>Vendida</option><option>Entregue</option>
           </select>
-          <div class="text-[11px] text-slate-500 flex items-center">Os dados são visíveis somente nesta área administrativa.</div>
+          <select id="adminOrdenacaoUnidade" aria-label="Ordenar estoque" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs">
+            <option value="cilindrada_desc">Cilindrada: maior para menor</option>
+            <option value="cilindrada_asc">Cilindrada: menor para maior</option>
+            <option value="modelo">Modelo: A-Z</option>
+            <option value="recentes">Entrada mais recente</option>
+          </select>
+          <div class="text-[11px] text-slate-500 flex items-center">Motos sem cilindrada cadastrada aparecem no final.</div>
         </div>
         <div id="adminUnidadesLista" class="space-y-3"></div>
       </div>

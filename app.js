@@ -513,8 +513,8 @@ function renderCatalog() {
       return b.precoFaturado - a.precoFaturado;
     }
     if (state.filters.sortBy === "cilindrada") {
-      const ccA = parseFloat(a.cilindrada) || 0;
-      const ccB = parseFloat(b.cilindrada) || 0;
+      const ccA = parseDisplacement(a.cilindrada) || 0;
+      const ccB = parseDisplacement(b.cilindrada) || 0;
       return ccB - ccA;
     }
     if (state.filters.sortBy === "nome") {
@@ -1413,15 +1413,37 @@ function renderAdminUnidades() {
 
   const search = (document.getElementById("adminBuscaUnidade")?.value || "").trim().toLowerCase();
   const status = document.getElementById("adminFiltroUnidadeStatus")?.value || "todos";
+  const sortBy = document.getElementById("adminOrdenacaoUnidade")?.value || "cilindrada_desc";
   const filtered = state.unidades.filter(unit => {
-    const text = [unit.modelo, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria, unit.cidadeCompra, unit.ufCompra, unit.pedidoCodigo].join(" ").toLowerCase();
+    const model = getModelForUnit(unit);
+    const text = [unit.modelo, model?.cilindrada, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria, unit.cidadeCompra, unit.ufCompra, unit.pedidoCodigo].join(" ").toLowerCase();
     return (!search || text.includes(search)) && (status === "todos" || unit.status === status);
+  });
+  filtered.sort((a, b) => {
+    if (sortBy === "modelo") {
+      return (a.modelo || "").localeCompare(b.modelo || "", "pt-BR");
+    }
+    if (sortBy === "recentes") {
+      const dateA = a.dataRecebimento || a.dataFaturamento || a.createdAt || "";
+      const dateB = b.dataRecebimento || b.dataFaturamento || b.createdAt || "";
+      return dateB.localeCompare(dateA) || (a.modelo || "").localeCompare(b.modelo || "", "pt-BR");
+    }
+
+    const ccA = parseDisplacement(getModelForUnit(a)?.cilindrada);
+    const ccB = parseDisplacement(getModelForUnit(b)?.cilindrada);
+    if (ccA === null && ccB !== null) return 1;
+    if (ccA !== null && ccB === null) return -1;
+    if (ccA !== null && ccB !== null && ccA !== ccB) {
+      return sortBy === "cilindrada_asc" ? ccA - ccB : ccB - ccA;
+    }
+    return (a.modelo || "").localeCompare(b.modelo || "", "pt-BR");
   });
   if (!filtered.length) {
     list.innerHTML = `<div class="bg-white p-6 text-center rounded-2xl border border-slate-200 text-sm text-slate-500">${state.unidades.length ? "Nenhuma moto corresponde aos filtros." : "Nenhuma compra cadastrada. Use “Cadastrar compra” para registrar a primeira moto."}</div>`;
     return;
   }
   list.innerHTML = filtered.map(unit => {
+    const model = getModelForUnit(unit);
     const historyItems = (unit.historico || []).slice().reverse();
     const canDelete = canDeleteUnit(unit);
     const history = historyItems.length
@@ -1433,6 +1455,7 @@ function renderAdminUnidades() {
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div class="min-w-0">
           <div class="flex items-center flex-wrap gap-2"><h4 class="font-bold text-slate-900">${escapeHtml(unit.modelo || "Moto")}</h4>
+            <span class="text-[10px] px-2 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-bold">${escapeHtml(model?.cilindrada || "CC não informado")}</span>
             <span class="text-[10px] px-2 py-1 rounded-full bg-slate-100 font-bold">${escapeHtml(unit.status)}</span>
             ${unit.pedidoCodigo ? `<span class="text-[10px] px-2 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">${unit.status === "Entregue" ? "Entregue no" : "Reservada para"} ${escapeHtml(unit.pedidoCodigo)}</span>` : ""}
           </div>
@@ -2571,6 +2594,30 @@ function unitMatchesOrderItem(unit, item) {
 
 function inventoryUnitSortKey(unit) {
   return unit.dataFaturamento || unit.createdAt || "9999-12-31";
+}
+
+function getModelForUnit(unit) {
+  return state.motos.find(moto => unit.modeloId && moto.id === unit.modeloId)
+    || state.motos.find(moto => normalizeInventoryText(moto.nome) === normalizeInventoryText(unit.modelo));
+}
+
+function parseDisplacement(value) {
+  const match = String(value || "").match(/\d+(?:[.,]\d+)*/);
+  if (!match) return null;
+
+  let numeric = match[0];
+  if (numeric.includes(".") && numeric.includes(",")) {
+    numeric = numeric.lastIndexOf(",") > numeric.lastIndexOf(".")
+      ? numeric.replace(/\./g, "").replace(",", ".")
+      : numeric.replace(/,/g, "");
+  } else if (numeric.includes(",")) {
+    numeric = numeric.replace(",", ".");
+  } else if (/^\d{1,3}\.\d{3}$/.test(numeric)) {
+    numeric = numeric.replace(".", "");
+  }
+
+  const displacement = Number(numeric);
+  return Number.isFinite(displacement) ? displacement : null;
 }
 
 async function reconcileInventoryReservations() {
@@ -4728,6 +4775,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   document.getElementById("adminBuscaUnidade").addEventListener("input", renderAdminUnidades);
   document.getElementById("adminFiltroUnidadeStatus").addEventListener("change", renderAdminUnidades);
+  document.getElementById("adminOrdenacaoUnidade").addEventListener("change", renderAdminUnidades);
   document.getElementById("adminUnidadesLista").addEventListener("click", event => {
     const editButton = event.target.closest(".btnEditUnidade");
     const deleteButton = event.target.closest(".btnDeleteUnidade");
