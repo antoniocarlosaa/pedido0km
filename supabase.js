@@ -219,41 +219,37 @@ const SupabaseDB = {
   // Salvar/Upsert de Motocicleta no Supabase
   async saveMoto(moto) {
     if (!this.isReady()) return null;
-    try {
-      const payload = {
-        id: moto.id,
-        nome: moto.nome,
-        marca: moto.marca,
-        categoria: moto.categoria || "0KM",
-        ano: moto.ano,
-        cilindrada: moto.cilindrada,
-        preco_para_faturar: moto.precoParaFaturar,
-        preco_faturado: moto.precoFaturado,
-        disponibilidade: moto.disponibilidade,
-        destaque: moto.destaque,
-        tag: moto.tag || "",
-        cores: moto.cores,
-        disponibilidade_cores: moto.disponibilidadeCores || {},
-        specs: moto.specs,
-        photos: moto.photos,
-        updated_at: new Date().toISOString()
-      };
+    const payload = {
+      id: moto.id,
+      nome: moto.nome,
+      marca: moto.marca,
+      categoria: moto.categoria || "0KM",
+      ano: moto.ano,
+      cilindrada: moto.cilindrada,
+      preco_para_faturar: moto.precoParaFaturar,
+      preco_faturado: moto.precoFaturado,
+      disponibilidade: moto.disponibilidade,
+      destaque: moto.destaque,
+      tag: moto.tag || "",
+      cores: moto.cores,
+      disponibilidade_cores: moto.disponibilidadeCores || {},
+      specs: moto.specs,
+      photos: moto.photos,
+      updated_at: new Date().toISOString()
+    };
 
-      const { data, error } = await this.client
-        .from("motocicletas")
-        .upsert(payload, { onConflict: "id" })
-        .select();
+    const { data, error } = await this.client
+      .from("motocicletas")
+      .upsert(payload, { onConflict: "id" })
+      .select();
 
-      if (error) {
-        console.error("Erro ao salvar moto no Supabase:", error);
-      } else {
-        console.log("Moto sincronizada no Supabase:", data);
-      }
-      return data;
-    } catch (e) {
-      console.warn("Erro ao enviar moto para Supabase:", e);
-      return null;
+    if (error) {
+      console.error("Erro ao salvar moto no Supabase:", error);
+      throw error;
     }
+
+    console.log("Moto sincronizada no Supabase:", data);
+    return data;
   },
 
   // Excluir Motocicleta no Supabase

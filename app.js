@@ -2430,7 +2430,8 @@ async function handleSaveMoto(e) {
   } catch (error) {
     state.motos = motosBeforeSave;
     console.error("Erro ao salvar motocicleta no Supabase:", error);
-    showToast("Falha ao salvar na nuvem. Verifique o Supabase e tente novamente.");
+    const detail = typeof error?.message === "string" ? error.message : "Erro desconhecido.";
+    showToast(`Falha ao salvar na nuvem: ${detail}`);
     return;
   }
 
