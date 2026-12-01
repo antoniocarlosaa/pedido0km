@@ -50,7 +50,8 @@ Atendendo exatamente à necessidade de revenda e faturamento B2B:
 
 ### 5. Carrinho B2B ("Meu Pedido")
 - Drawer lateral que abre sem sair da página.
-- Permite aumentar, diminuir e remover modelos com cálculo automático de unidades e valor total estimado.
+- Acesso rápido ao pedido também por um botão fixo no rodapé em celulares.
+- Permite informar diretamente a quantidade desejada, aumentar, diminuir e remover modelos, facilitando pedidos com várias unidades do mesmo veículo.
 - Persistência automática (`localStorage`): se a página for recarregada, os itens do pedido continuam salvos.
 
 ---
@@ -59,10 +60,13 @@ Atendendo exatamente à necessidade de revenda e faturamento B2B:
 - Identificação rápida do lojista:
   - **Nome Fantasia da Loja**
   - **Nome do Responsável**
-  - **CNPJ da Empresa** (com máscara automática `00.000.000/0000-00`)
+  - **CPF ou CNPJ** (opcional, com máscara automática)
   - **Telefone / WhatsApp Comercial** (com máscara `(00) 00000-0000`)
   - **Cidade e UF**
+  - **Endereço da Loja**
   - **Observações Comerciais** (preferência de cores, prazos, etc.)
+- Escolha entre pagamento imediato via PIX ou pagamento na entrega. A chave PIX, banco e favorecido são cadastrados em **Painel Admin > Ajustes** e exibidos no checkout para pagamento imediato.
+- O checkout informa que, se o faturamento for feito no nome do cliente, ele deve enviar o documento pelo WhatsApp comercial.
 - Ao clicar em **Enviar Pedido Comercial**:
   - Gera um número de identificação exclusivo (ex: `#PED-58219`).
   - Salva o pedido no banco de dados local e Supabase (se configurado).
@@ -88,7 +92,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Pedidos manuais distinguem **Cliente final** de **Lojista**, aplicam o preço de referência correspondente e permitem ajustar o valor negociado por unidade.
   - A aba mostra a quantidade de pedidos pendentes (todos, exceto *Faturado*, *Enviado* e *Cancelado*).
   - Visualizar todas as solicitações enviadas pelos revendedores.
-  - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Separando pedido*, *Faturado*, *Enviado*, *Cancelado*.
+  - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Separando pedido*, *Faturado*, *Em trânsito*, *Enviado*, *Cancelado*.
   - Contato em 1 clique direto no WhatsApp do lojista solicitante.
   - Alteração de status com salvamento imediato.
 - **Aba Ajustes & Backup:**
@@ -142,13 +146,13 @@ git push -u origin main
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
 
 Para habilitar o controle seguro das unidades, as reservas automáticas de estoque e a consulta de documentos em produção:
-1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`.
-2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor.
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`.
+2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor. A API `/api/pix` usa essas variáveis para sincronizar os dados de pagamento e mostrá-los aos clientes em outros dispositivos.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 
 No primeiro acesso administrativo, altere a senha local em **Ajustes** para o mesmo valor forte de `ADMIN_PIN`. Essa senha local é usada para entrar na interface; a API também confere o segredo no servidor antes de ler ou gravar os dados internos.
 
-Os endpoints `/api/unidades` e `/api/valores` funcionam como Vercel Functions. Sem essas variáveis, não há sincronização segura em nuvem para unidades ou preços internos; no modo local, os registros permanecem no navegador atual.
+Os endpoints `/api/unidades`, `/api/valores` e `/api/pix` funcionam como Vercel Functions. A leitura pública de `/api/pix` retorna somente a chave, o banco e o favorecido; a gravação exige a senha administrativa validada no servidor. Sem as variáveis, os dados PIX ficam salvos apenas no navegador atual e não são compartilhados com os clientes.
 
 ### 3. Deploy na Vercel
 1. Acesse [vercel.com](https://vercel.com) e clique em **"Add New > Project"**.

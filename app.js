@@ -321,6 +321,9 @@ const Storage = {
     return {
       whatsappNumber: parsed.whatsappNumber || "5598988888888",
       catalogTitle: parsed.catalogTitle || "REI DAS MOTOS 0KM",
+      pixKey: parsed.pixKey || "",
+      pixBank: parsed.pixBank || "",
+      pixBeneficiary: parsed.pixBeneficiary || "",
       adminPin: parsed.adminPin || "admin123",
       supabaseUrl: parsed.supabaseUrl || DEFAULT_SUPABASE_CONFIG.url || "",
       supabaseKey: parsed.supabaseKey || DEFAULT_SUPABASE_CONFIG.key || ""
@@ -353,6 +356,8 @@ let state = {
   priceModeDetailed: true, // exibe tanto preço para faturar quanto faturado
   isAdminLoggedIn: false,
   adminPin: "",
+  pixConfigLoading: true,
+  pixConfigLoadError: "",
   editingMotoPhotoList: [] // armazena as até 6 fotos durante o modal de edição
 };
 let inventorySyncPromise = Promise.resolve();
@@ -800,9 +805,11 @@ function updateCartBadge() {
   const totalUnits = state.cart.reduce((sum, item) => sum + item.quantidade, 0);
   const badge = document.getElementById("cartCountBadge");
   const drawerCount = document.getElementById("cartDrawerCount");
+  const mobileBadge = document.getElementById("mobileCartCountBadge");
   
   if (badge) badge.textContent = totalUnits;
   if (drawerCount) drawerCount.textContent = totalUnits;
+  if (mobileBadge) mobileBadge.textContent = totalUnits;
 }
 
 function openCart() {
@@ -869,6 +876,19 @@ function changeCartQty(index, delta) {
     state.cart.splice(index, 1);
   }
 
+  Storage.saveCart(state.cart);
+  renderCartItems();
+  updateCartBadge();
+}
+
+function setCartQty(index, value) {
+  if (!state.cart[index]) return;
+  const quantity = Number(value);
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    renderCartItems();
+    return;
+  }
+  state.cart[index].quantidade = quantity;
   Storage.saveCart(state.cart);
   renderCartItems();
   updateCartBadge();
@@ -946,7 +966,7 @@ function renderCartItems() {
               <button onclick="changeCartQty(${index}, -1)" class="px-2 py-1 text-slate-600 hover:bg-slate-100">
                 <i data-lucide="minus" class="w-3 h-3"></i>
               </button>
-              <span class="w-8 text-center text-xs font-bold text-slate-800">${item.quantidade}</span>
+              <input type="number" min="1" step="1" value="${item.quantidade}" aria-label="Quantidade de ${item.nome}" onchange="setCartQty(${index}, this.value)" class="w-12 py-1 text-center text-xs font-bold text-slate-800 border-x border-slate-200 focus:outline-none focus:bg-red-50">
               <button onclick="changeCartQty(${index}, 1)" class="px-2 py-1 text-slate-600 hover:bg-slate-100">
                 <i data-lucide="plus" class="w-3 h-3"></i>
               </button>
@@ -985,6 +1005,7 @@ function openCheckout() {
   document.getElementById("checkoutSummaryUnits").textContent = `${totalUnits} motocicletas 0 KM`;
   document.getElementById("checkoutSummaryTotal").textContent = formatMoney(totalValor);
 
+  updateCheckoutPaymentInfo();
   const modal = document.getElementById("modalCheckout");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
@@ -999,6 +1020,34 @@ function closeCheckout() {
   document.body.classList.remove("overflow-hidden");
 }
 
+function updateCheckoutPaymentInfo() {
+  const isImmediate = document.getElementById("lojaPagMomento").value === "Adiantado";
+  const pixInfo = document.getElementById("checkoutPixInfo");
+  const pixMissing = document.getElementById("checkoutPixMissing");
+  const submitButton = document.getElementById("btnSubmitOrder");
+  const hasPixDetails = Boolean(
+    state.config.pixKey && state.config.pixBank && state.config.pixBeneficiary
+  );
+
+  const pixUnavailable = !hasPixDetails || state.pixConfigLoading;
+  pixInfo.classList.toggle("hidden", !isImmediate || pixUnavailable);
+  pixMissing.classList.toggle("hidden", !isImmediate || !pixUnavailable);
+  pixMissing.textContent = state.pixConfigLoading
+    ? "Carregando os dados de PIX da loja..."
+    : state.pixConfigLoadError
+      ? "Não foi possível carregar os dados de PIX. Escolha pagar na entrega ou entre em contato com a loja."
+    : "Os dados de PIX ainda não foram cadastrados. Escolha pagar na entrega ou entre em contato com a loja.";
+  submitButton.disabled = isImmediate && pixUnavailable;
+  submitButton.classList.toggle("opacity-50", submitButton.disabled);
+  submitButton.classList.toggle("cursor-not-allowed", submitButton.disabled);
+
+  if (isImmediate && !pixUnavailable) {
+    document.getElementById("checkoutPixKey").textContent = state.config.pixKey;
+    document.getElementById("checkoutPixBank").textContent = state.config.pixBank;
+    document.getElementById("checkoutPixBeneficiary").textContent = state.config.pixBeneficiary;
+  }
+}
+
 // Submissão do Pedido Comercial
 function handleOrderSubmit(e) {
   e.preventDefault();
@@ -1006,6 +1055,7 @@ function handleOrderSubmit(e) {
   const lojaNome = document.getElementById("lojaNome").value.trim();
   const lojaResponsavel = document.getElementById("lojaResponsavel").value.trim();
   const lojaCNPJ = document.getElementById("lojaCNPJ").value.trim();
+  const lojaEndereco = document.getElementById("lojaEndereco").value.trim();
   const lojaTelefone = document.getElementById("lojaTelefone").value.trim();
   const lojaCidade = document.getElementById("lojaCidade").value.trim();
   const lojaUF = document.getElementById("lojaUF").value.trim().toUpperCase();
@@ -1015,8 +1065,14 @@ function handleOrderSubmit(e) {
   const pagMomento = pagMomentoEl ? pagMomentoEl.value : "Na entrega";
   const pagFaturamento = pagFaturamentoEl ? pagFaturamentoEl.value : "Pra faturar";
 
-  if (!lojaNome || !lojaResponsavel || !lojaCNPJ || !lojaTelefone || !lojaCidade || !lojaUF) {
+  if (!lojaNome || !lojaResponsavel || !lojaTelefone || !lojaCidade || !lojaUF || !lojaEndereco) {
     alert("Por favor, preencha todos os campos obrigatórios (*).");
+    return;
+  }
+  if (pagMomento === "Adiantado" && (state.pixConfigLoading || !state.config.pixKey || !state.config.pixBank || !state.config.pixBeneficiary)) {
+    alert(state.pixConfigLoading
+      ? "Aguarde o carregamento dos dados para pagamento via PIX."
+      : "Os dados para pagamento via PIX ainda não foram cadastrados. Escolha pagar na entrega ou entre em contato com a loja.");
     return;
   }
 
@@ -1035,6 +1091,7 @@ function handleOrderSubmit(e) {
       nome: lojaNome,
       responsavel: lojaResponsavel,
       cnpj: lojaCNPJ,
+      endereco: lojaEndereco,
       telefone: lojaTelefone,
       cidade: lojaCidade,
       uf: lojaUF,
@@ -1095,9 +1152,15 @@ function openSuccessModal(order) {
   msg += `🏢 *DADOS DO LOJISTA:*\n`;
   msg += `• *Loja:* ${order.lojista.nome}\n`;
   msg += `• *Responsável:* ${order.lojista.responsavel}\n`;
-  msg += `• *CNPJ:* ${order.lojista.cnpj}\n`;
+  msg += `• *CPF/CNPJ:* ${order.lojista.cnpj || "Não informado"}\n`;
+  msg += `• *Endereço da loja:* ${order.lojista.endereco}\n`;
   msg += `• *Contato:* ${order.lojista.telefone}\n`;
   msg += `• *Local:* ${order.lojista.cidade} - ${order.lojista.uf}\n\n`;
+  msg += `💳 *Pagamento:* ${getPaymentMomentLabel(order.pagamento.momento)}\n`;
+  if (order.pagamento.momento === "Adiantado") {
+    msg += `• *PIX:* ${state.config.pixKey} · ${state.config.pixBank} · ${state.config.pixBeneficiary}\n`;
+  }
+  msg += `🪪 Se o faturamento for feito no nome do cliente, enviar documento pelo WhatsApp comercial.\n\n`;
   
   msg += `📦 *MOTOCICLETAS SOLICITADAS:*\n`;
   order.itens.forEach((it, idx) => {
@@ -2539,6 +2602,7 @@ function normalizeOrder(raw) {
       nome: loj.nome || "",
       responsavel: loj.responsavel || "",
       cnpj: loj.cnpj || "",
+      endereco: loj.endereco || "",
       telefone: loj.telefone || "",
       cidade: loj.cidade || "",
       uf: loj.uf || "",
@@ -2907,7 +2971,7 @@ function getOrderCombinedValor(order) {
 }
 
 function getPaymentMomentLabel(momento) {
-  return momento === "Adiantado" ? "Adiantado" : "Na entrega";
+  return momento === "Adiantado" ? "Pagamento imediato via PIX" : "Na entrega";
 }
 
 function getPaymentBadgesHtml(order) {
@@ -2949,7 +3013,7 @@ function renderAdminPedidos() {
   const pendingBadge = document.getElementById("adminPedidosPendentes");
   if (pendingBadge) {
     pendingBadge.textContent = state.orders.filter(order =>
-      !["Faturado", "Enviado", "Cancelado"].includes(order.status)
+      !["Faturado", "Em trânsito", "Enviado", "Cancelado"].includes(order.status)
     ).length;
   }
 
@@ -2999,6 +3063,7 @@ function renderAdminPedidos() {
     if (order.status === "Em análise") statusClass = "bg-amber-100 text-amber-800 border-amber-200";
     if (order.status === "Aprovado") statusClass = "bg-emerald-100 text-emerald-800 border-emerald-200";
     if (order.status === "Faturado") statusClass = "bg-purple-100 text-purple-800 border-purple-200";
+    if (order.status === "Em trânsito") statusClass = "bg-cyan-100 text-cyan-800 border-cyan-200";
     if (order.status === "Enviado") statusClass = "bg-teal-100 text-teal-800 border-teal-200";
     if (order.status === "Cancelado") statusClass = "bg-red-100 text-red-800 border-red-200";
 
@@ -3029,7 +3094,9 @@ function renderAdminPedidos() {
             <span class="font-bold text-slate-900 text-sm block">${escapeHtml(order.lojista.nome)}</span>
             <div class="text-slate-600 flex flex-wrap gap-x-3 gap-y-1">
               ${order.lojista.responsavel ? `<span>Resp.: ${escapeHtml(order.lojista.responsavel)}</span>` : ""}
+              ${order.lojista.cnpj ? `<span>CPF/CNPJ: ${escapeHtml(order.lojista.cnpj)}</span>` : ""}
               ${order.lojista.cidade ? `<span>${escapeHtml(order.lojista.cidade)}${order.lojista.uf ? " - " + escapeHtml(order.lojista.uf) : ""}</span>` : ""}
+              ${order.lojista.endereco ? `<span>Endereço: ${escapeHtml(order.lojista.endereco)}</span>` : ""}
               ${cleanLojistaPhone ? `<a href="https://wa.me/55${cleanLojistaPhone}" target="_blank" class="inline-flex items-center gap-1 text-emerald-600 hover:underline font-bold"><i data-lucide="message-circle" class="w-3 h-3"></i> ${escapeHtml(order.lojista.telefone)}</a>` : ""}
             </div>
           </div>
@@ -3075,6 +3142,7 @@ function renderAdminPedidos() {
               <option value="Aprovado" ${order.status === "Aprovado" ? "selected" : ""}>Aprovado</option>
               <option value="Separando pedido" ${order.status === "Separando pedido" ? "selected" : ""}>Separando pedido</option>
               <option value="Faturado" ${order.status === "Faturado" ? "selected" : ""}>Faturado</option>
+              <option value="Em trânsito" ${order.status === "Em trânsito" ? "selected" : ""}>Em trânsito</option>
               <option value="Enviado" ${order.status === "Enviado" ? "selected" : ""}>Enviado</option>
               <option value="Cancelado" ${order.status === "Cancelado" ? "selected" : ""}>Cancelado</option>
             </select>
@@ -4493,6 +4561,9 @@ function printAdminReport() {
 function loadAdminConfig() {
   document.getElementById("configWhatsAppInput").value = state.config.whatsappNumber || "5598988888888";
   document.getElementById("configCatalogTitleInput").value = state.config.catalogTitle || "REI DAS MOTOS 0KM";
+  document.getElementById("configPixKeyInput").value = state.config.pixKey || "";
+  document.getElementById("configPixBankInput").value = state.config.pixBank || "";
+  document.getElementById("configPixBeneficiaryInput").value = state.config.pixBeneficiary || "";
   document.getElementById("configNewPasswordInput").value = "";
   
   const supaUrlEl = document.getElementById("configSupabaseUrlInput");
@@ -4502,10 +4573,36 @@ function loadAdminConfig() {
   if (typeof SupabaseDB !== "undefined") SupabaseDB.init();
 }
 
-function handleSaveConfig(e) {
+async function loadPublicPixConfig() {
+  try {
+    const response = await fetch("/api/pix", { cache: "no-store" });
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    const pix = await response.json();
+    if (typeof pix.pixKey !== "string" || typeof pix.pixBank !== "string" || typeof pix.pixBeneficiary !== "string") {
+      throw new Error("A API retornou dados PIX inválidos.");
+    }
+
+    state.config.pixKey = pix.pixKey;
+    state.config.pixBank = pix.pixBank;
+    state.config.pixBeneficiary = pix.pixBeneficiary;
+    Storage.saveConfig(state.config);
+  } catch (error) {
+    state.pixConfigLoadError = error.message || "Falha ao carregar os dados PIX.";
+    console.warn("Não foi possível carregar os dados PIX compartilhados:", error);
+  } finally {
+    state.pixConfigLoading = false;
+    const checkout = document.getElementById("modalCheckout");
+    if (checkout && !checkout.classList.contains("hidden")) updateCheckoutPaymentInfo();
+  }
+}
+
+async function handleSaveConfig(e) {
   e.preventDefault();
   const phone = document.getElementById("configWhatsAppInput").value.trim().replace(/\D/g, "");
   const title = document.getElementById("configCatalogTitleInput").value.trim();
+  const pixKey = document.getElementById("configPixKeyInput").value.trim();
+  const pixBank = document.getElementById("configPixBankInput").value.trim();
+  const pixBeneficiary = document.getElementById("configPixBeneficiaryInput").value.trim();
   const newPass = document.getElementById("configNewPasswordInput").value.trim();
 
   const supaUrlEl = document.getElementById("configSupabaseUrlInput");
@@ -4513,17 +4610,47 @@ function handleSaveConfig(e) {
   const supaUrl = supaUrlEl ? supaUrlEl.value.trim() : "";
   const supaKey = supaKeyEl ? supaKeyEl.value.trim() : "";
 
+  if ([pixKey, pixBank, pixBeneficiary].some(Boolean) && ![pixKey, pixBank, pixBeneficiary].every(Boolean)) {
+    alert("Para habilitar pagamento via PIX, preencha a chave, o banco e o nome do favorecido.");
+    return;
+  }
+
   state.config.whatsappNumber = phone || "5598988888888";
   if (title) state.config.catalogTitle = title;
+  state.config.pixKey = pixKey;
+  state.config.pixBank = pixBank;
+  state.config.pixBeneficiary = pixBeneficiary;
   if (newPass) state.config.adminPin = newPass;
   state.config.supabaseUrl = supaUrl;
   state.config.supabaseKey = supaKey;
 
   Storage.saveConfig(state.config);
+  let pixSyncError = null;
+  try {
+    const response = await fetch("/api/pix", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-pin": state.adminPin
+      },
+      body: JSON.stringify({ pixKey, pixBank, pixBeneficiary })
+    });
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    state.pixConfigLoadError = "";
+    state.pixConfigLoading = false;
+  } catch (error) {
+    pixSyncError = error;
+    console.warn("Não foi possível sincronizar os dados PIX com o servidor:", error);
+  }
+
   if (typeof SupabaseDB !== "undefined") {
     SupabaseDB.init();
   }
-  showToast("Configurações salvas com sucesso!");
+  if (pixSyncError) {
+    alert(`As configurações foram salvas neste navegador, mas os dados PIX não foram sincronizados para os outros clientes. ${pixSyncError.message}`);
+  } else {
+    showToast("Configurações salvas e dados PIX sincronizados!");
+  }
 }
 
 function exportJSONBackup() {
@@ -4618,8 +4745,21 @@ function setupInputMasks() {
   const cnpjInput = document.getElementById("lojaCNPJ");
   if (cnpjInput) {
     cnpjInput.addEventListener("input", function(e) {
-      let x = e.target.value.replace(/\D/g, '').match(/(\d{0,2})(\d{0,3})(\d{0,3})(\d{0,4})(\d{0,2})/);
-      e.target.value = !x[2] ? x[1] : x[1] + '.' + x[2] + (x[3] ? '.' + x[3] : '') + (x[4] ? '/' + x[4] : '') + (x[5] ? '-' + x[5] : '');
+      const digits = e.target.value.replace(/\D/g, "").slice(0, 14);
+      const isCnpj = digits.length > 11;
+      const groupSizes = isCnpj ? [2, 3, 3, 4, 2] : [3, 3, 3, 2];
+      const separators = isCnpj ? [".", ".", "/", "-"] : [".", ".", "-"];
+      let formatted = "";
+      let offset = 0;
+
+      groupSizes.forEach((size, index) => {
+        if (offset >= digits.length) return;
+        if (index > 0) formatted += separators[index - 1];
+        formatted += digits.slice(offset, offset + size);
+        offset += size;
+      });
+
+      e.target.value = formatted;
     });
   }
 
@@ -4649,6 +4789,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (typeof SupabaseDB !== "undefined") {
     SupabaseDB.init();
   }
+  loadPublicPixConfig();
 
   // Inicializar vitrine e contadores
   renderCatalog();
@@ -4722,6 +4863,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Carrinho Drawer
   document.getElementById("btnOpenCart").addEventListener("click", openCart);
+  document.getElementById("btnMobileOpenCart").addEventListener("click", openCart);
   document.getElementById("btnCloseCart").addEventListener("click", closeCart);
   document.getElementById("cartBackdrop").addEventListener("click", closeCart);
   document.getElementById("btnContinueShopping").addEventListener("click", closeCart);
@@ -4731,6 +4873,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Checkout
   document.getElementById("btnCloseCheckout").addEventListener("click", closeCheckout);
   document.getElementById("formCheckout").addEventListener("submit", handleOrderSubmit);
+  document.getElementById("lojaPagMomento").addEventListener("change", updateCheckoutPaymentInfo);
 
   // Modal Sucesso
   document.getElementById("btnSuccessClose").addEventListener("click", closeSuccessModal);

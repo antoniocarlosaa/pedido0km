@@ -119,9 +119,14 @@
           </span>
         </button>
       </div>
-
     </div>
   </header>
+
+  <button id="btnMobileOpenCart" class="fixed z-40 bottom-4 right-4 md:hidden flex items-center gap-2 px-4 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-full shadow-lg shadow-red-600/30 transition" aria-label="Abrir meu pedido">
+    <i data-lucide="shopping-bag" class="w-5 h-5"></i>
+    <span>MEU PEDIDO</span>
+    <span id="mobileCartCountBadge" class="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 text-xs font-black bg-white text-red-700 rounded-full">0</span>
+  </button>
 
   <!-- ========================================================================= -->
   <!-- BARRA DE PESQUISA, FILTROS E CATEGORIAS (INSPIRADO NA HONDA MOTOS) -->
@@ -536,10 +541,10 @@
 
           <!-- CNPJ -->
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">CNPJ da Empresa *</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">CPF ou CNPJ (opcional)</label>
             <div class="relative">
               <i data-lucide="briefcase" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-              <input type="text" id="lojaCNPJ" required placeholder="00.000.000/0000-00" maxlength="18" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+              <input type="text" id="lojaCNPJ" placeholder="CPF ou CNPJ" maxlength="18" inputmode="numeric" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
             </div>
           </div>
 
@@ -564,12 +569,17 @@
             </div>
           </div>
 
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Endereço da loja *</label>
+            <input type="text" id="lojaEndereco" required placeholder="Rua, número, bairro e complemento" autocomplete="street-address" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+          </div>
+
           <!-- Forma de Pagamento Prevista -->
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Pagamento</label>
             <select id="lojaPagMomento" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-500">
+              <option value="Adiantado">Pagamento imediato via PIX</option>
               <option value="Na entrega">Pagar na hora da entrega</option>
-              <option value="Adiantado">Adiantado</option>
             </select>
           </div>
           <div>
@@ -578,6 +588,20 @@
               <option value="Pra faturar">Pra faturar</option>
               <option value="Depois de faturado">Depois de faturado</option>
             </select>
+          </div>
+
+          <div id="checkoutPixInfo" class="sm:col-span-2 hidden p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 space-y-1">
+            <strong class="block">Dados para pagamento via PIX</strong>
+            <p>Chave: <span id="checkoutPixKey"></span></p>
+            <p>Banco: <span id="checkoutPixBank"></span></p>
+            <p>Favorecido: <span id="checkoutPixBeneficiary"></span></p>
+          </div>
+          <div id="checkoutPixMissing" class="sm:col-span-2 hidden p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900">
+            Os dados de PIX ainda não foram cadastrados. Escolha pagar na entrega ou entre em contato com a loja.
+          </div>
+
+          <div class="sm:col-span-2 p-3 bg-blue-50 rounded-xl border border-blue-200 text-[11px] text-blue-900">
+            Se o faturamento for feito no seu nome, envie seu documento para a loja pelo WhatsApp comercial.
           </div>
 
           <!-- Observações do Pedido -->
@@ -589,7 +613,7 @@
 
         <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
           <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-          <span>Este pedido é uma <strong>solicitação comercial de faturamento</strong>. Nenhum pagamento é cobrado neste momento. Nossa equipe entrará em contato para confirmar a disponibilidade de chassi e emissão da NF.</span>
+          <span>Este pedido é uma <strong>solicitação comercial</strong>. O pagamento via PIX não é processado automaticamente; a equipe confirmará o pedido e o faturamento.</span>
         </div>
 
         <!-- BOTÃO PRINCIPAL ENVIAR PEDIDO -->
@@ -893,6 +917,7 @@
               <option value="Aprovado">Aprovado</option>
               <option value="Separando pedido">Separando pedido</option>
               <option value="Faturado">Faturado</option>
+              <option value="Em trânsito">Em trânsito</option>
               <option value="Enviado">Enviado</option>
               <option value="Cancelado">Cancelado</option>
             </select>
@@ -907,7 +932,7 @@
         <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <p class="text-[10px] uppercase font-bold tracking-wide text-amber-800">Pedidos pendentes</p>
-            <p class="text-xs text-amber-900">Não inclui pedidos faturados, enviados ou cancelados.</p>
+            <p class="text-xs text-amber-900">Não inclui pedidos faturados, em trânsito, enviados ou cancelados.</p>
           </div>
           <strong id="adminPedidosPendentes" class="text-2xl font-black text-amber-800">0</strong>
         </div>
@@ -1084,6 +1109,25 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Nome da Distribuidora / Catálogo</label>
               <input type="text" id="configCatalogTitleInput" placeholder="REI DAS MOTOS 0KM" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+            </div>
+
+            <div class="pt-3 border-t border-slate-200 space-y-3">
+              <div>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Dados para recebimento via PIX</h4>
+                <p class="text-[11px] text-slate-500">Esses dados serão exibidos no checkout quando o cliente escolher pagamento imediato.</p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Chave PIX</label>
+                <input type="text" id="configPixKeyInput" data-preserve-case placeholder="Chave PIX da loja" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Banco</label>
+                <input type="text" id="configPixBankInput" placeholder="Nome do banco" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nome do favorecido</label>
+                <input type="text" id="configPixBeneficiaryInput" placeholder="Nome que aparece para o pagamento" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+              </div>
             </div>
 
             <div>
@@ -1400,7 +1444,7 @@
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">Momento do Pagamento *</label>
               <select id="adminOrderPagMomento" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-red-500">
-                <option value="Adiantado">Adiantado</option>
+                <option value="Adiantado">Pagamento imediato via PIX</option>
                 <option value="Na entrega">Pagar na hora da entrega</option>
               </select>
             </div>
@@ -1426,6 +1470,7 @@
                 <option value="Aprovado">Aprovado</option>
                 <option value="Separando pedido">Separando pedido</option>
                 <option value="Faturado">Faturado</option>
+                <option value="Em trânsito">Em trânsito</option>
                 <option value="Enviado">Enviado</option>
                 <option value="Cancelado">Cancelado</option>
               </select>
@@ -1526,7 +1571,7 @@
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Momento do Pagamento</label>
               <select id="entregaPagMomento" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
-                <option value="Adiantado">Adiantado</option>
+                <option value="Adiantado">Pagamento imediato via PIX</option>
                 <option value="Na entrega">Pagar na hora da entrega</option>
               </select>
             </div>

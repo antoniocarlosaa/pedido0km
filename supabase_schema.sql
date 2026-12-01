@@ -38,12 +38,13 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
     codigo_pedido VARCHAR(20) UNIQUE NOT NULL, -- Ex: 'PED-54812'
     tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista',
     status VARCHAR(50) NOT NULL DEFAULT 'Recebido', 
-    -- Status: 'Recebido', 'Em análise', 'Aprovado', 'Separando pedido', 'Faturado', 'Enviado', 'Cancelado'
+    -- Status: 'Recebido', 'Em análise', 'Aprovado', 'Separando pedido', 'Faturado', 'Em trânsito', 'Enviado', 'Cancelado'
     
     -- Dados cadastrais do Lojista
     loja_nome VARCHAR(200) NOT NULL,
     responsavel_nome VARCHAR(150) DEFAULT '',
     cnpj VARCHAR(20) DEFAULT '',
+    endereco_loja TEXT DEFAULT '',
     telefone_whatsapp VARCHAR(30) DEFAULT '',
     cidade VARCHAR(100) DEFAULT '',
     uf VARCHAR(2) DEFAULT '',
@@ -76,6 +77,22 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
 
 ALTER TABLE public.pedidos
 ADD COLUMN IF NOT EXISTS tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista';
+
+ALTER TABLE public.pedidos
+ADD COLUMN IF NOT EXISTS endereco_loja TEXT DEFAULT '';
+
+-- Dados públicos de recebimento via PIX; alterações somente pela API administrativa.
+CREATE TABLE IF NOT EXISTS public.checkout_pix (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    pix_key TEXT NOT NULL DEFAULT '',
+    pix_bank TEXT NOT NULL DEFAULT '',
+    pix_beneficiary TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.checkout_pix ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.checkout_pix FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.checkout_pix TO service_role;
 
 -- 3. TABELA DE ITENS DO PEDIDO
 CREATE TABLE IF NOT EXISTS public.itens_pedido (
