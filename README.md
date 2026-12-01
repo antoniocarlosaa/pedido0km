@@ -91,6 +91,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Excluir modelos.
 - **Aba Pedidos Recebidos:**
   - Pedidos manuais distinguem **Cliente final** de **Lojista**, aplicam o preço de referência correspondente e permitem ajustar o valor negociado por unidade.
+  - O botão **Venda Direta** registra a venda de motos já recebidas no estoque sem criar uma reserva: informe cliente/lojista, dados de contato, veículos, pagamento e data; as unidades são marcadas como entregues e baixadas do estoque.
   - A aba mostra a quantidade de pedidos pendentes (todos, exceto *Faturado*, *Enviado* e *Cancelado*).
   - Visualizar todas as solicitações enviadas pelos revendedores.
   - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Sob Reserva*, *Disponível para pedidos*, *Separando pedido*, *Faturado*, *Em trânsito*, *Enviado*, *Cancelado*.
@@ -111,7 +112,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
 - Aba administrativa **Compras** para registrar cada moto individualmente: modelo, cor, ano, chassi completo ou últimos 5 caracteres, placa, Renavam, loja, cidade/UF, comprador informado na nota, número e data de faturamento da NF e data de recebimento.
 - Cada compra pode ser editada ou excluída enquanto não estiver vinculada a um pedido/venda; registros vendidos, entregues ou já associados a pedidos ficam protegidos.
 - Modelos também aceitam os status gerais **Esgotado** e **Indisponível**, além da disponibilidade específica por cor.
-- A aba **Vendas** reúne os pedidos e aguarda motos recebidas. Somente unidades com status **Recebida** ou **Disponível** podem ser reservadas; o estoque é baixado quando o pedido é marcado como entregue. A quantidade disponível para venda aparece nos indicadores de Compras.
+- A aba **Vendas** reúne pedidos e vendas diretas, mostra o status e a data da entrega. Pedidos aguardam motos recebidas; somente unidades com status **Recebida** ou **Disponível** podem ser reservadas. Vendas diretas baixam imediatamente as unidades selecionadas. A quantidade disponível para venda aparece nos indicadores de Compras.
 - O cadastro pode preencher dados pelo XML da NF-e e ler QR Codes/códigos de barras com a câmera em navegadores compatíveis. Confira os dados lidos antes de salvar.
 - Anexos de NF e CRLV em PDF ou imagem, código lido, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
 - Relatórios incluem lista de entregas com data, modelo, placa, cliente/loja e código do pedido, além de exportação CSV.
@@ -147,7 +148,7 @@ git push -u origin main
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
 
 Para habilitar o controle seguro das unidades, as reservas automáticas de estoque e a consulta de documentos em produção:
-1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`. O script também converte registros atuais marcados como **Sob Reserva** para **Disponível para pedidos**; nas cores, converte para **Disponível**.
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `tipo_registro` e `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`. O script também converte registros atuais marcados como **Sob Reserva** para **Disponível para pedidos**; nas cores, converte para **Disponível**.
 2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor. A API `/api/pix` usa essas variáveis para sincronizar os dados de pagamento e mostrá-los aos clientes em outros dispositivos.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 

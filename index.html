@@ -901,12 +901,18 @@
           <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
             <div>
               <h3 class="text-base sm:text-lg font-bold text-slate-900">Gestão de Pedidos</h3>
-              <p class="text-xs text-slate-500">Registre vendas para lojistas ou clientes finais e acompanhe pagamento, status e entrega.</p>
+              <p class="text-xs text-slate-500">Cadastre pedidos ou registre uma venda direta para cliente final ou lojista, com pagamento e entrega.</p>
             </div>
-            <button id="btnAdminNewOrder" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition shrink-0">
-              <i data-lucide="plus-circle" class="w-4 h-4"></i>
-              <span>NOVO PEDIDO</span>
-            </button>
+            <div class="flex flex-col sm:flex-row gap-2 shrink-0">
+              <button id="btnAdminNewOrder" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>NOVO PEDIDO</span>
+              </button>
+              <button id="btnAdminNewDirectSale" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition">
+                <i data-lucide="banknote" class="w-4 h-4"></i>
+                <span>VENDA DIRETA</span>
+              </button>
+            </div>
           </div>
           
           <!-- Filtros de Pedidos -->
@@ -975,7 +981,7 @@
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
           <div>
             <h3 class="text-base sm:text-lg font-bold text-slate-900">Vendas e entregas</h3>
-            <p class="text-xs text-slate-500">Os pedidos aparecem aqui e aguardam a entrada de motos recebidas no estoque. Quando entregar, marque como entregue para dar baixa.</p>
+            <p class="text-xs text-slate-500">Acompanhe pedidos e vendas diretas. Marque o veículo como entregue e informe a data para registrar a baixa no estoque.</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
             <div class="relative">
@@ -1007,7 +1013,7 @@
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4 no-print">
           <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
             <div>
-              <h3 class="text-base sm:text-lg font-bold text-slate-900">Relatório de Pedidos por Nome / Lojas</h3>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">Relatório de Pedidos e Vendas por Nome / Lojas</h3>
               <p class="text-xs text-slate-500">Consulte por nome ou loja a quantidade, modelos, cores, pagamentos e entregas.</p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -1060,7 +1066,7 @@
             </div>
             <div class="flex flex-wrap gap-3 text-xs">
               <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
-                <span class="text-slate-500 block text-[10px] uppercase font-bold">Pedidos</span>
+                <span class="text-slate-500 block text-[10px] uppercase font-bold">Registros</span>
                 <span id="relatorioTotalPedidos" class="font-black text-slate-900 text-sm">0</span>
               </div>
               <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
@@ -1379,7 +1385,7 @@
     <div class="relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col border border-slate-100 animate-fadeIn">
       <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
         <div>
-          <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Pedido interno</span>
+          <span id="adminOrderFormKindLabel" class="text-[10px] font-bold uppercase tracking-wider text-red-600">Pedido interno</span>
           <h2 id="modalAdminOrderTitle" class="text-base sm:text-lg font-bold text-slate-900">Cadastrar Novo Pedido</h2>
         </div>
         <button id="btnCloseAdminOrder" type="button" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
@@ -1389,9 +1395,10 @@
 
       <form id="formAdminOrder" class="p-4 sm:p-6 space-y-5 overflow-y-auto">
         <input type="hidden" id="adminOrderEditId">
+        <input type="hidden" id="adminOrderTipoRegistro" value="pedido">
 
         <!-- Identificação & Data do Pedido -->
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de cliente *</label>
             <select id="adminOrderTipoCliente" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
@@ -1404,12 +1411,16 @@
             <input type="text" id="adminOrderLojaNome" required placeholder="Ex: Moto Sul" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Data do Pedido *</label>
+            <label id="adminOrderCpfCnpjLabel" for="adminOrderCpfCnpj" class="block text-xs font-semibold text-slate-600 mb-1">CNPJ (opcional)</label>
+            <input type="text" id="adminOrderCpfCnpj" placeholder="CPF ou CNPJ" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+          </div>
+          <div>
+            <label id="adminOrderDateLabel" class="block text-xs font-bold text-slate-700 mb-1">Data do Pedido *</label>
             <input type="date" id="adminOrderData" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
             <label id="adminOrderResponsavelLabel" class="block text-xs font-semibold text-slate-600 mb-1">Responsável da loja (opcional)</label>
             <input type="text" id="adminOrderResponsavel" placeholder="Ex: Carlos" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
@@ -1422,14 +1433,25 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1">Cidade - UF (Opcional)</label>
             <input type="text" id="adminOrderCidadeUf" placeholder="São Luís - MA" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
           </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Endereço (opcional)</label>
+            <input type="text" id="adminOrderEndereco" placeholder="Rua, número, bairro" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
+          </div>
+        </div>
+
+        <div id="adminDirectSaleDeliverySection" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-2">
+          <p class="text-xs font-bold text-emerald-900">Venda direta: o veículo será registrado como entregue e baixado do estoque.</p>
+          <label class="block text-xs font-semibold text-emerald-900">Data da entrega *
+            <input type="date" id="adminOrderDeliveryDate" class="mt-1 w-full sm:max-w-xs px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs sm:text-sm">
+          </label>
         </div>
 
         <!-- Motos do Pedido (Quantidade, Modelo e Cor) -->
         <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Motos do Pedido (Modelo, Cor e Quantidade)</h4>
-              <p class="text-[11px] text-slate-500">Adicione um ou mais modelos e cores para este pedido.</p>
+              <h4 id="adminOrderItemsHeading" class="text-xs font-bold uppercase tracking-wider text-slate-800">Motos do Pedido (Modelo, Cor e Quantidade)</h4>
+              <p id="adminOrderItemsDescription" class="text-[11px] text-slate-500">Adicione um ou mais modelos e cores para este pedido.</p>
             </div>
             <button type="button" id="btnAddOrderItemRow" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 transition">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
@@ -1472,7 +1494,7 @@
                 <option value="Finalizado">Tudo finalizado</option>
               </select>
             </div>
-            <div>
+            <div id="adminOrderCommercialStatusSection">
               <label class="block text-[11px] font-bold text-slate-700 mb-1">Status Comercial</label>
               <select id="adminOrderStatus" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-red-500">
                 <option value="Recebido">Recebido</option>
@@ -1499,7 +1521,7 @@
           <button type="button" id="btnCancelAdminOrder" class="px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold">
             Cancelar
           </button>
-          <button type="submit" class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition">
+          <button id="btnSubmitAdminOrder" type="submit" class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition">
             Salvar Pedido (e Enviar para Entregas)
           </button>
         </div>

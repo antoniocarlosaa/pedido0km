@@ -111,9 +111,7 @@ const SupabaseDB = {
   async syncOrders() {
     if (!this.isReady()) return true;
     try {
-      const { data, error } = await this.client
-        .from("pedidos")
-        .select(`
+      const orderFields = `
           id,
           codigo_pedido,
           tipo_cliente,
@@ -144,8 +142,22 @@ const SupabaseDB = {
           total_valor,
           created_at,
           itens_pedido (*)
-        `)
+        `;
+      const selectFields = orderFields.replace("tipo_cliente,", "tipo_cliente,\n          tipo_registro,");
+      let { data, error } = await this.client
+        .from("pedidos")
+        .select(selectFields)
         .order("created_at", { ascending: false });
+
+      if (error?.code === "42703" && String(error.message || "").includes("tipo_registro")) {
+        console.warn("A coluna tipo_registro não existe. Execute o schema atualizado para habilitar vendas diretas.");
+        const fallback = await this.client
+          .from("pedidos")
+          .select(orderFields)
+          .order("created_at", { ascending: false });
+        data = fallback.data;
+        error = fallback.error;
+      }
 
       if (error) {
         console.warn("Erro ao buscar pedidos do Supabase:", error);
@@ -160,6 +172,7 @@ const SupabaseDB = {
           dataPedido: p.data_pedido || (p.created_at ? p.created_at.slice(0, 10) : ""),
           status: p.status || "Recebido",
           tipoCliente: p.tipo_cliente || "lojista",
+          tipoRegistro: p.tipo_registro || "pedido",
           lojista: {
             nome: p.loja_nome || "",
             responsavel: p.responsavel_nome || "",
@@ -324,6 +337,7 @@ const SupabaseDB = {
     return {
       codigo_pedido: order.id,
       tipo_cliente: order.tipoCliente || "lojista",
+      ...(order.tipoRegistro === "venda_direta" ? { tipo_registro: "venda_direta" } : {}),
       status: order.status || "Recebido",
       loja_nome: order.lojista?.nome || "",
       responsavel_nome: order.lojista?.responsavel || "",

@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     codigo_pedido VARCHAR(20) UNIQUE NOT NULL, -- Ex: 'PED-54812'
     tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista',
+    tipo_registro VARCHAR(20) NOT NULL DEFAULT 'pedido', -- 'pedido' | 'venda_direta'
     status VARCHAR(50) NOT NULL DEFAULT 'Recebido', 
     -- Status: 'Recebido', 'Em análise', 'Aprovado', 'Sob Reserva', 'Disponível para pedidos', 'Separando pedido', 'Faturado', 'Em trânsito', 'Enviado', 'Cancelado'
     
@@ -77,6 +78,9 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
 
 ALTER TABLE public.pedidos
 ADD COLUMN IF NOT EXISTS tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista';
+
+ALTER TABLE public.pedidos
+ADD COLUMN IF NOT EXISTS tipo_registro VARCHAR(20) NOT NULL DEFAULT 'pedido';
 
 ALTER TABLE public.pedidos
 ADD COLUMN IF NOT EXISTS endereco_loja TEXT DEFAULT '';
