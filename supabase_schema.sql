@@ -81,6 +81,36 @@ ADD COLUMN IF NOT EXISTS tipo_cliente VARCHAR(20) NOT NULL DEFAULT 'lojista';
 ALTER TABLE public.pedidos
 ADD COLUMN IF NOT EXISTS endereco_loja TEXT DEFAULT '';
 
+-- Libera registros que estavam sob reserva, mantendo os status disponíveis para novos cadastros.
+UPDATE public.motocicletas
+SET disponibilidade = 'Disponível para pedidos',
+    updated_at = now()
+WHERE disponibilidade = 'Sob Reserva';
+
+UPDATE public.motocicletas AS moto
+SET disponibilidade_cores = (
+        SELECT jsonb_object_agg(
+            color_entry.key,
+            CASE
+                WHEN color_entry.value = to_jsonb('Sob Reserva'::text)
+                THEN to_jsonb('Disponível'::text)
+                ELSE color_entry.value
+            END
+        )
+        FROM jsonb_each(COALESCE(moto.disponibilidade_cores, '{}'::jsonb)) AS color_entry(key, value)
+    ),
+    updated_at = now()
+WHERE EXISTS (
+    SELECT 1
+    FROM jsonb_each(COALESCE(moto.disponibilidade_cores, '{}'::jsonb)) AS color_entry(key, value)
+    WHERE color_entry.value = to_jsonb('Sob Reserva'::text)
+);
+
+UPDATE public.pedidos
+SET status = 'Disponível para pedidos',
+    updated_at = now()
+WHERE status = 'Sob Reserva';
+
 -- Dados públicos de recebimento via PIX; alterações somente pela API administrativa.
 CREATE TABLE IF NOT EXISTS public.checkout_pix (
     id SMALLINT PRIMARY KEY CHECK (id = 1),

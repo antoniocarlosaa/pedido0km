@@ -147,7 +147,7 @@ git push -u origin main
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
 
 Para habilitar o controle seguro das unidades, as reservas automáticas de estoque e a consulta de documentos em produção:
-1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`.
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`. O script também converte registros atuais marcados como **Sob Reserva** para **Disponível para pedidos**; nas cores, converte para **Disponível**.
 2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor. A API `/api/pix` usa essas variáveis para sincronizar os dados de pagamento e mostrá-los aos clientes em outros dispositivos.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 
