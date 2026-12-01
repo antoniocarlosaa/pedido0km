@@ -21,6 +21,7 @@ Desenvolvido com identidade visual própria, **fundo predominantemente branco**,
 - Cada modelo suporta até **6 fotos em alta resolução**.
 - **Navegação visual ágil:** miniaturas numeradas de 1 a 6 com transição instantânea de ângulo (frente, lateral, painel, motor, traseira, detalhes).
 - No painel administrativo, permite **colar links de fotos** ou **fazer upload de imagens do seu computador** diretamente.
+- A cor deve ser escolhida explicitamente antes de adicionar a moto ao pedido; o atalho do catálogo abre a seleção de cores e não adiciona automaticamente a primeira opção.
 
 ---
 

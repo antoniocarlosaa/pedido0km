@@ -628,8 +628,8 @@ function renderCatalog() {
               <span>Ver Detalhes</span>
             </button>
             <button onclick="quickAddToCart('${moto.id}')" ${hasAvailableMotoColor(moto) ? "" : "disabled"} class="w-full py-2 px-2.5 ${hasAvailableMotoColor(moto) ? "bg-red-600 hover:bg-red-700 active:scale-95" : "bg-slate-300 cursor-not-allowed"} text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
-              <i data-lucide="${hasAvailableMotoColor(moto) ? "plus" : "ban"}" class="w-3.5 h-3.5"></i>
-              <span>${hasAvailableMotoColor(moto) ? "Adicionar" : "Indisponível"}</span>
+              <i data-lucide="${hasAvailableMotoColor(moto) ? "palette" : "ban"}" class="w-3.5 h-3.5"></i>
+              <span>${hasAvailableMotoColor(moto) ? "Escolher cor" : "Indisponível"}</span>
             </button>
           </div>
 
@@ -652,8 +652,7 @@ function openMotoDetails(motoId) {
 
   state.currentModalMoto = moto;
   state.currentModalPhotoIndex = 0;
-  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
-  state.currentModalColor = colors.find(color => getMotoColorAvailability(moto, color) === "Disponível") || colors[0];
+  state.currentModalColor = "";
 
   // Preenche dados básicos
   document.getElementById("modalMarcaBadge").textContent = moto.marca;
@@ -687,6 +686,7 @@ function openMotoDetails(motoId) {
 
   // Seletor de Cores
   renderModalColors();
+  updateModalColorSelection();
 
   // Especificações Técnicas
   renderModalSpecs();
@@ -766,6 +766,25 @@ function renderModalColors() {
   });
 }
 
+function updateModalColorSelection() {
+  const moto = state.currentModalMoto;
+  const addButton = document.getElementById("modalBtnAddToCart");
+  const hint = document.getElementById("modalColorSelectionHint");
+  const selectedColor = state.currentModalColor;
+  const canAdd = Boolean(
+    moto && selectedColor && getMotoColorAvailability(moto, selectedColor) === "Disponível"
+  );
+
+  addButton.disabled = !canAdd;
+  addButton.classList.toggle("opacity-50", !canAdd);
+  addButton.classList.toggle("cursor-not-allowed", !canAdd);
+  hint.textContent = !hasAvailableMotoColor(moto)
+    ? "Não há cores disponíveis para este modelo."
+    : canAdd
+      ? `Cor selecionada: ${selectedColor}`
+      : "Selecione a cor desejada antes de adicionar ao pedido.";
+}
+
 function selectModalColor(cor) {
   if (!state.currentModalMoto || getMotoColorAvailability(state.currentModalMoto, cor) !== "Disponível") return;
   state.currentModalColor = cor;
@@ -778,6 +797,7 @@ function selectModalColor(cor) {
       btn.classList.remove("selected");
     }
   });
+  updateModalColorSelection();
 }
 
 // Renderiza especificações técnicas
@@ -838,7 +858,11 @@ function closeCart() {
 
 function addToCart(moto, quantidade = 1, cor = "") {
   if (!moto) return;
-  const chosenColor = cor || (moto.cores && moto.cores.length > 0 ? moto.cores[0] : "Padrão");
+  if (!cor) {
+    showToast("Selecione a cor desejada antes de adicionar ao pedido.");
+    return false;
+  }
+  const chosenColor = cor;
   if (getMotoColorAvailability(moto, chosenColor) !== "Disponível") {
     showToast(`A cor ${chosenColor} está ${getMotoColorAvailability(moto, chosenColor).toLowerCase()}.`);
     return false;
@@ -870,12 +894,12 @@ function addToCart(moto, quantidade = 1, cor = "") {
 
 function quickAddToCart(motoId) {
   const moto = state.motos.find(m => m.id === motoId);
-  if (moto) {
-    const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
-    const color = colors.find(item => getMotoColorAvailability(moto, item) === "Disponível");
-    if (color) addToCart(moto, 1, color);
-    else showToast("Não há cores disponíveis para este modelo.");
+  if (!moto) return;
+  if (!hasAvailableMotoColor(moto)) {
+    showToast("Não há cores disponíveis para este modelo.");
+    return;
   }
+  openMotoDetails(motoId);
 }
 
 function changeCartQty(index, delta) {
