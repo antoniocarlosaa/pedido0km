@@ -702,7 +702,7 @@
           </div>
           <div class="min-w-0">
             <h2 class="text-sm sm:text-base font-bold truncate">Painel de Gestão Comercial & Catálogo</h2>
-            <p class="text-[11px] sm:text-xs text-slate-400 truncate">Motos 0 KM, Pedidos, Entregas e Relatórios</p>
+            <p class="text-[11px] sm:text-xs text-slate-400 truncate">Compras, Pedidos, Vendas e Relatórios</p>
           </div>
         </div>
         <button id="btnCloseAdminPanelMobile" class="lg:hidden px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition shrink-0">
@@ -719,13 +719,13 @@
           <i data-lucide="circle-dollar-sign" class="w-3.5 h-3.5 inline mr-1"></i> Valores
         </button>
         <button id="adminTabUnidades" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
-          <i data-lucide="warehouse" class="w-3.5 h-3.5 inline mr-1"></i> Unidades (<span id="adminTotalUnidadesBadge">0</span>)
+          <i data-lucide="warehouse" class="w-3.5 h-3.5 inline mr-1"></i> Compras (<span id="adminTotalUnidadesBadge">0</span>)
         </button>
         <button id="adminTabPedidos" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
           <i data-lucide="clipboard-list" class="w-3.5 h-3.5 inline mr-1"></i> Pedidos (<span id="adminTotalPedidosBadge">0</span>)
         </button>
         <button id="adminTabEntregas" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
-          <i data-lucide="truck" class="w-3.5 h-3.5 inline mr-1"></i> Entregas (<span id="adminTotalEntregasBadge">0</span>)
+          <i data-lucide="truck" class="w-3.5 h-3.5 inline mr-1"></i> Vendas (<span id="adminTotalEntregasBadge">0</span>)
         </button>
         <button id="adminTabRelatorios" class="admin-tab-btn shrink-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10">
           <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 inline mr-1"></i> Relatórios
@@ -809,11 +809,11 @@
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-3" id="adminUnidadesKpis"></div>
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h3 class="text-base sm:text-lg font-bold text-slate-900">Controle interno de unidades</h3>
-            <p class="text-xs text-slate-500">Unidades compradas e não reservadas ficam disponíveis para venda; a baixa definitiva ocorre somente na entrega.</p>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Compras e estoque de motos</h3>
+            <p class="text-xs text-slate-500">Cadastre cada moto comprada. Ela só fica disponível para venda depois de recebida; a baixa ocorre na entrega.</p>
           </div>
           <button id="btnAdminNovaUnidade" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2">
-            <i data-lucide="plus" class="w-4 h-4"></i> Cadastrar unidade
+            <i data-lucide="plus" class="w-4 h-4"></i> Cadastrar compra
           </button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -878,12 +878,12 @@
         </div>
       </div>
 
-      <!-- ================= ABA 3: ÁREA DE ENTREGAS ================= -->
+      <!-- ================= ABA 3: ÁREA DE VENDAS ================= -->
       <div id="adminSectionEntregas" class="hidden space-y-4 sm:space-y-6">
         <!-- Resumo rápido de entregas -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
-            <span class="text-[11px] font-bold uppercase text-slate-400 block">Aguardando Entrega</span>
+            <span class="text-[11px] font-bold uppercase text-slate-400 block">Aguardando estoque / entrega</span>
             <span id="kpiEntregasAguardando" class="text-xl sm:text-2xl font-display font-black text-amber-600">0</span>
           </div>
           <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
@@ -900,11 +900,11 @@
           </div>
         </div>
 
-        <!-- Cabeçalho e Filtros da Área de Entregas -->
+        <!-- Cabeçalho e Filtros da Área de Vendas -->
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
           <div>
-            <h3 class="text-base sm:text-lg font-bold text-slate-900">Controle & Dia das Entregas</h3>
-            <p class="text-xs text-slate-500">Registre os 5 últimos dígitos do chassi, placa, loja onde foi comprada, datas e marque no dia se foi entregue, comprou mais ou se o pagamento ficou pendente/finalizado.</p>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Vendas e entregas</h3>
+            <p class="text-xs text-slate-500">Os pedidos aparecem aqui e aguardam a entrada de motos recebidas no estoque. Quando entregar, marque como entregue para dar baixa.</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
             <div class="relative">
@@ -958,11 +958,11 @@
               <datalist id="relatorioLojasDatalist"></datalist>
             </div>
             <div>
-              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Data Inicial</label>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Data inicial (pedido / entrega)</label>
               <input type="date" id="relatorioDataInicio" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
             </div>
             <div>
-              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Data Final</label>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Data final (pedido / entrega)</label>
               <input type="date" id="relatorioDataFim" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
             </div>
             <div>
@@ -1017,6 +1017,12 @@
             <div id="relatorioDetalhadoContainer" class="space-y-3">
               <!-- Gerado via JS -->
             </div>
+          </div>
+
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Motos entregues</h4>
+            <p class="text-[11px] text-slate-500">Data da entrega, modelo, placa e cliente ou loja.</p>
+            <div id="relatorioEntregasUnidadesContainer" class="space-y-3"></div>
           </div>
         </div>
       </div>
@@ -1402,8 +1408,8 @@
     <div class="relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col border border-slate-100 animate-fadeIn">
       <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
         <div>
-          <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Área de Entregas</span>
-          <h2 id="modalAdminEntregaTitle" class="text-base sm:text-lg font-bold text-slate-900">Dados de Entrega & Conferência</h2>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Área de Vendas</span>
+          <h2 id="modalAdminEntregaTitle" class="text-base sm:text-lg font-bold text-slate-900">Dados da venda e entrega</h2>
         </div>
         <button id="btnCloseAdminEntrega" type="button" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -1441,8 +1447,8 @@
         <!-- 5 últimos números do Chassi e Placa por moto -->
         <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
           <div>
-            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Chassi (5 últimos números) & Placa da Moto</h4>
-            <p class="text-[11px] text-slate-500">Unidades compradas correspondentes são reservadas automaticamente; chassi e placa são preenchidos pelo estoque.</p>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Chassi (5 últimos caracteres) & Placa da Moto</h4>
+            <p class="text-[11px] text-slate-500">Motos recebidas correspondentes são reservadas automaticamente; chassi e placa são preenchidos pelo estoque.</p>
           </div>
           <div id="entregaUnidadesList" class="space-y-2.5">
             <!-- Gerado dinamicamente por unidade do pedido -->
@@ -1508,7 +1514,7 @@
             Cancelar
           </button>
           <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition">
-            Salvar Dados da Entrega
+            Salvar dados da venda
           </button>
         </div>
       </form>
@@ -1541,7 +1547,7 @@
   <div id="modalUnidadeMoto" class="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl my-auto max-h-[95vh] overflow-y-auto p-4 sm:p-6">
       <div class="flex items-center justify-between mb-4">
-        <div><p class="text-[10px] uppercase font-bold tracking-wider text-red-600">Controle interno</p><h2 id="modalUnidadeTitulo" class="text-lg font-bold text-slate-900">Cadastrar unidade</h2></div>
+        <div><p class="text-[10px] uppercase font-bold tracking-wider text-red-600">Controle de compras</p><h2 id="modalUnidadeTitulo" class="text-lg font-bold text-slate-900">Cadastrar compra</h2></div>
         <button id="btnFecharUnidade" type="button" class="p-2 text-slate-500 hover:bg-slate-100 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <form id="formUnidadeMoto" class="space-y-4">
@@ -1550,14 +1556,15 @@
           <label class="text-xs font-semibold text-slate-700">Modelo *<select id="unidadeModelo" required class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></select><input id="unidadeModeloManual" placeholder="Digite o modelo conforme a nota" class="hidden mt-2 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
           <label class="text-xs font-semibold text-slate-700">Cor<input id="unidadeCor" required class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
           <label class="text-xs font-semibold text-slate-700">Ano/modelo<input id="unidadeAno" required class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
-          <label class="text-xs font-semibold text-slate-700">Chassi completo *<input id="unidadeChassi" required maxlength="40" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm uppercase"></label>
+          <label class="text-xs font-semibold text-slate-700">Chassi completo ou últimos 5 caracteres *<input id="unidadeChassi" required minlength="5" maxlength="40" placeholder="17 caracteres ou os 5 últimos" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm uppercase"></label>
           <label class="text-xs font-semibold text-slate-700">Renavam<input id="unidadeRenavam" maxlength="20" inputmode="numeric" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
           <label class="text-xs font-semibold text-slate-700">Placa<input id="unidadePlaca" maxlength="10" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm uppercase"></label>
           <label class="text-xs font-semibold text-slate-700">Status *<select id="unidadeStatus" required class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"><option>Comprada</option><option>Recebida</option><option>Disponível</option><option>Vendida</option><option>Entregue</option></select></label>
           <label class="text-xs font-semibold text-slate-700">Número da nota fiscal<input id="unidadeNota" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
-          <label class="text-xs font-semibold text-slate-700">Comprador<input id="unidadeComprador" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
-          <label class="text-xs font-semibold text-slate-700">Concessionária<input id="unidadeConcessionaria" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
-          <label class="text-xs font-semibold text-slate-700">Cidade da concessionária<input id="unidadeCidadeCompra" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
+          <label class="text-xs font-semibold text-slate-700">Faturado em nome de<input id="unidadeComprador" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
+          <label class="text-xs font-semibold text-slate-700">Loja / concessionária de compra<input id="unidadeConcessionaria" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
+          <label class="text-xs font-semibold text-slate-700">Cidade da loja<input id="unidadeCidadeCompra" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
+          <label class="text-xs font-semibold text-slate-700">UF da loja<input id="unidadeUfCompra" maxlength="2" placeholder="UF" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm uppercase"></label>
           <label class="text-xs font-semibold text-slate-700">Data faturamento NF<input id="unidadeDataFaturamento" type="date" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
           <label class="text-xs font-semibold text-slate-700">Data recebimento físico<input id="unidadeDataRecebimento" type="date" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></label>
         </div>
@@ -1567,6 +1574,22 @@
               <input id="unidadeArquivoXmlNfe" type="file" accept=".xml,text/xml,application/xml" class="mt-1 block w-full text-xs font-normal">
             </label>
             <p id="unidadeNfeImportStatus" class="text-[11px] text-blue-800 mt-1">O arquivo é lido localmente; confira os campos extraídos antes de salvar.</p>
+          </div>
+          <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 space-y-2">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <label class="text-xs font-semibold text-slate-700 flex-1">Tipo do código
+                <select id="unidadeCodigoTipo" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+                  <option value="NF-e">Nota fiscal / NF-e</option>
+                  <option value="CRLV">QR Code do CRLV</option>
+                </select>
+              </label>
+              <button id="btnLerCodigoCamera" type="button" class="self-end px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">
+                Ler código com a câmera
+              </button>
+            </div>
+            <label class="block text-xs font-semibold text-slate-700">Código lido (NF-e ou CRLV)
+              <input id="unidadeCodigoDocumento" maxlength="2000" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm font-mono">
+            </label>
           </div>
           <label class="text-xs font-semibold text-slate-700">Nota fiscal (PDF ou imagem)<input id="unidadeArquivoNota" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs"></label>
           <label class="text-xs font-semibold text-slate-700">CRLV (PDF ou imagem)<input id="unidadeArquivoCrlv" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs"></label>
@@ -1579,9 +1602,22 @@
         </div>
         <div class="flex justify-end gap-2 border-t pt-4">
           <button id="btnCancelarUnidade" type="button" class="px-4 py-2 text-sm text-slate-600 rounded-lg hover:bg-slate-100">Cancelar</button>
-          <button type="submit" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-lg">Salvar unidade</button>
+          <button type="submit" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-lg">Salvar compra</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="modalLeitorCodigo" class="fixed inset-0 z-[70] bg-slate-950/80 hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xl rounded-2xl p-4 sm:p-6 space-y-3">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="font-bold text-slate-900">Leia o código da nota ou do CRLV</h2>
+        <button id="btnFecharLeitorCodigo" type="button" class="p-2 text-slate-500 hover:bg-slate-100 rounded-lg" aria-label="Fechar câmera">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <video id="leitorCodigoVideo" class="w-full aspect-video rounded-xl bg-slate-950 object-cover" muted playsinline></video>
+      <p id="leitorCodigoStatus" class="text-xs text-slate-600">Aponte a câmera para o QR Code ou código de barras.</p>
     </div>
   </div>
 

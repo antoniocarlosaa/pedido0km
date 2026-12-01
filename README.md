@@ -98,11 +98,12 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Importar dados via JSON.
   - Restaurar modelos originais de fábrica em 1 clique.
 
-### 8. Controle de Estoque por Unidade e Documentos
-- Aba administrativa **Unidades** para registrar cada moto comprada, com modelo, cor, ano, chassi, placa, dados da nota/concessionária, datas de faturamento e recebimento, cliente/loja de destino e datas de venda/entrega.
-- Pedidos pendentes reservam automaticamente as unidades compradas correspondentes (modelo e cor), começando pelos pedidos mais antigos. A reserva impede vender a mesma moto duas vezes, mas ela só sai do estoque quando o pedido é marcado como entregue. Se ainda não houver motos compradas suficientes, o pedido continua pendente; ao cadastrar novas unidades, elas são vinculadas automaticamente.
-- O cadastro de unidade pode preencher campos a partir do XML da NF-e no próprio navegador (modelo, cor, chassi, ano, nota, emitente e, se constarem no XML, Renavam e placa). Confira os dados extraídos antes de salvar; imagem/PDF e leitura de CRLV/QR não são interpretados automaticamente.
-- Anexos de NF e CRLV em PDF ou imagem, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
+### 8. Compras, Vendas, Estoque e Documentos
+- Aba administrativa **Compras** para registrar cada moto individualmente: modelo, cor, ano, chassi completo ou últimos 5 caracteres, placa, Renavam, loja, cidade/UF, comprador informado na nota, número e data de faturamento da NF e data de recebimento.
+- A aba **Vendas** reúne os pedidos e aguarda motos recebidas. Somente unidades com status **Recebida** ou **Disponível** podem ser reservadas; o estoque é baixado quando o pedido é marcado como entregue. A quantidade disponível para venda aparece nos indicadores de Compras.
+- O cadastro pode preencher dados pelo XML da NF-e e ler QR Codes/códigos de barras com a câmera em navegadores compatíveis. Confira os dados lidos antes de salvar.
+- Anexos de NF e CRLV em PDF ou imagem, código lido, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
+- Relatórios incluem lista de entregas com data, modelo, placa, cliente/loja e código do pedido, além de exportação CSV.
 - Indicadores de estoque/documentos e pedidos recebidos. O cadastro detalhado fica fora do catálogo público.
 - Consulta pública por placa ou pelos últimos 5 caracteres do chassi. Ela não retorna comprador, loja, valores ou outros dados comerciais; os documentos são servidos por links assinados com validade de 5 minutos.
 - Os backups JSON incluem também os registros locais das unidades. No modo local, anexos ficam no armazenamento local do navegador; para compartilhar os dados entre usuários, configure o backend em nuvem.

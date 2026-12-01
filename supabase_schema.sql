@@ -104,6 +104,9 @@ CREATE TABLE IF NOT EXISTS public.unidades_motos (
     comprador VARCHAR(200) NOT NULL DEFAULT '',
     concessionaria VARCHAR(200) NOT NULL DEFAULT '',
     cidade_compra VARCHAR(120) NOT NULL DEFAULT '',
+    uf_compra VARCHAR(2) NOT NULL DEFAULT '',
+    codigo_documento_tipo VARCHAR(10) NOT NULL DEFAULT 'NF-e',
+    codigo_documento TEXT NOT NULL DEFAULT '',
     data_faturamento DATE,
     data_recebimento DATE,
     cliente VARCHAR(200) NOT NULL DEFAULT '',
@@ -126,6 +129,15 @@ ADD COLUMN IF NOT EXISTS pedido_codigo VARCHAR(20) NOT NULL DEFAULT '';
 
 ALTER TABLE public.unidades_motos
 ADD COLUMN IF NOT EXISTS entrega_anterior JSONB;
+
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS uf_compra VARCHAR(2) NOT NULL DEFAULT '';
+
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS codigo_documento_tipo VARCHAR(10) NOT NULL DEFAULT 'NF-e';
+
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS codigo_documento TEXT NOT NULL DEFAULT '';
 
 -- Valores de cliente final ficam em tabela privada; não há política para anon/authenticated.
 CREATE TABLE IF NOT EXISTS public.precos_motos (

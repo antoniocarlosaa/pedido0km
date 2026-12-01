@@ -192,12 +192,18 @@ function toDatabaseRow(unit) {
   const chassi = typeof unit.chassi === "string" ? unit.chassi.replace(/[^A-Z0-9]/gi, "").toUpperCase() : "";
   const renavam = typeof unit.renavam === "string" ? unit.renavam.replace(/\D/g, "") : "";
   const placa = typeof unit.placa === "string" ? unit.placa.replace(/[^A-Z0-9]/gi, "").toUpperCase() : "";
+  const codigoDocumento = typeof unit.codigoDocumento === "string" ? unit.codigoDocumento.trim() : "";
+  const codigoDocumentoTipo = typeof unit.codigoDocumentoTipo === "string" ? unit.codigoDocumentoTipo : "NF-e";
+  const ufCompra = typeof unit.ufCompra === "string" ? unit.ufCompra.trim().toUpperCase() : "";
   const pedidoCodigo = typeof unit.pedidoCodigo === "string" ? unit.pedidoCodigo.trim() : "";
-  if (typeof unit.modelo !== "string" || !unit.modelo.trim() || !chassi || !unit.status || !ALLOWED_STATUSES.has(unit.status)) {
+  if (typeof unit.modelo !== "string" || !unit.modelo.trim() || chassi.length < 5 || !unit.status || !ALLOWED_STATUSES.has(unit.status)) {
     throw new Error("Preencha modelo, chassi e status válidos.");
   }
-  if (chassi.length > 40 || renavam.length > 20 || placa.length > 10 || pedidoCodigo.length > 20) {
-    throw new Error("Chassi, Renavam, placa ou código do pedido excede o limite permitido.");
+  if (chassi.length > 40 || renavam.length > 20 || placa.length > 10 || pedidoCodigo.length > 20 || codigoDocumento.length > 2000) {
+    throw new Error("Chassi, Renavam, placa, código do pedido ou código do documento excede o limite permitido.");
+  }
+  if (!["NF-e", "CRLV"].includes(codigoDocumentoTipo) || (ufCompra && !/^[A-Z]{2}$/.test(ufCompra))) {
+    throw new Error("Tipo de código ou UF da loja inválidos.");
   }
   if (unit.status === "Vendida" && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
     throw new Error("Informe a data da venda e o cliente ou a loja.");
@@ -224,6 +230,9 @@ function toDatabaseRow(unit) {
     comprador: unit.comprador || "",
     concessionaria: unit.concessionaria || "",
     cidade_compra: unit.cidadeCompra || "",
+    uf_compra: ufCompra,
+    codigo_documento_tipo: codigoDocumentoTipo,
+    codigo_documento: codigoDocumento,
     data_faturamento: unit.dataFaturamento || null,
     data_recebimento: unit.dataRecebimento || null,
     cliente: unit.cliente || "",
@@ -256,6 +265,9 @@ function fromDatabaseRow(row) {
     comprador: row.comprador,
     concessionaria: row.concessionaria,
     cidadeCompra: row.cidade_compra,
+    ufCompra: row.uf_compra || "",
+    codigoDocumentoTipo: row.codigo_documento_tipo || "NF-e",
+    codigoDocumento: row.codigo_documento || "",
     dataFaturamento: row.data_faturamento,
     dataRecebimento: row.data_recebimento,
     cliente: row.cliente,
