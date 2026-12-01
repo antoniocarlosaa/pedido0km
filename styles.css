@@ -104,24 +104,24 @@ body {
   }
 
   /* Modo padrão: impressão do modal de sucesso do pedido */
-  body:not(.printing-report) header,
-  body:not(.printing-report) footer,
-  body:not(.printing-report) section,
-  body:not(.printing-report) main,
-  body:not(.printing-report) #modalDetalhes,
-  body:not(.printing-report) #cartDrawer,
-  body:not(.printing-report) #modalCheckout,
-  body:not(.printing-report) #modalAdminAuth,
-  body:not(.printing-report) #adminPanelDrawer,
-  body:not(.printing-report) #modalEditMoto,
-  body:not(.printing-report) #modalAdminOrder,
-  body:not(.printing-report) #modalAdminEntrega,
-  body:not(.printing-report) #toastNotification,
+  body:not(.printing-report):not(.printing-values) header,
+  body:not(.printing-report):not(.printing-values) footer,
+  body:not(.printing-report):not(.printing-values) section,
+  body:not(.printing-report):not(.printing-values) main,
+  body:not(.printing-report):not(.printing-values) #modalDetalhes,
+  body:not(.printing-report):not(.printing-values) #cartDrawer,
+  body:not(.printing-report):not(.printing-values) #modalCheckout,
+  body:not(.printing-report):not(.printing-values) #modalAdminAuth,
+  body:not(.printing-report):not(.printing-values) #adminPanelDrawer,
+  body:not(.printing-report):not(.printing-values) #modalEditMoto,
+  body:not(.printing-report):not(.printing-values) #modalAdminOrder,
+  body:not(.printing-report):not(.printing-values) #modalAdminEntrega,
+  body:not(.printing-report):not(.printing-values) #toastNotification,
   .no-print {
     display: none !important;
   }
 
-  body:not(.printing-report) #modalOrderSuccess {
+  body:not(.printing-report):not(.printing-values) #modalOrderSuccess {
     position: static !important;
     display: block !important;
     background: transparent !important;
@@ -130,7 +130,7 @@ body {
     max-width: 100% !important;
   }
 
-  body:not(.printing-report) #modalOrderSuccess > div {
+  body:not(.printing-report):not(.printing-values) #modalOrderSuccess > div {
     max-width: 100% !important;
     box-shadow: none !important;
     border: none !important;
@@ -170,5 +170,60 @@ body {
   body.printing-report #adminPanelDrawer > main {
     max-width: 100% !important;
     padding: 0 !important;
+  }
+
+  /* Lista de valores pronta para salvar como PDF */
+  body.printing-values > *:not(#adminPanelDrawer) {
+    display: none !important;
+  }
+
+  body.printing-values #adminPanelDrawer {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.printing-values #adminPanelDrawer > header,
+  body.printing-values #adminSectionMotos,
+  body.printing-values #adminSectionUnidades,
+  body.printing-values #adminSectionPedidos,
+  body.printing-values #adminSectionEntregas,
+  body.printing-values #adminSectionRelatorios,
+  body.printing-values #adminSectionConfig {
+    display: none !important;
+  }
+
+  body.printing-values #adminPanelDrawer > main {
+    max-width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.printing-values #adminSectionValores {
+    display: block !important;
+  }
+
+  body.printing-values #adminSectionValores > :not(#adminValoresPdfPrint) {
+    display: none !important;
+  }
+
+  body.printing-values #adminValoresPdfPrint {
+    display: block !important;
+    padding: 24px !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+
+  body.printing-values #adminValoresPdfPrint th,
+  body.printing-values #adminValoresPdfPrint td {
+    border-bottom: 1px solid #d1d5db !important;
+    padding: 10px 12px !important;
+  }
+
+  body.printing-values #adminValoresPdfBody tr:nth-child(even) {
+    background: #f8fafc !important;
   }
 }

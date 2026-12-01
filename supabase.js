@@ -82,7 +82,9 @@ const SupabaseDB = {
           precoFaturado: Number(m.preco_faturado) || 0,
           disponibilidade: m.disponibilidade || "Pronta Entrega",
           destaque: !!m.destaque,
+          tag: m.tag || "",
           cores: m.cores || ["Padrão"],
+          disponibilidadeCores: m.disponibilidade_cores || {},
           specs: m.specs || {},
           photos: m.photos || []
         }));
@@ -229,7 +231,9 @@ const SupabaseDB = {
         preco_faturado: moto.precoFaturado,
         disponibilidade: moto.disponibilidade,
         destaque: moto.destaque,
+        tag: moto.tag || "",
         cores: moto.cores,
+        disponibilidade_cores: moto.disponibilidadeCores || {},
         specs: moto.specs,
         photos: moto.photos,
         updated_at: new Date().toISOString()

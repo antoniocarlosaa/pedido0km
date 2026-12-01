@@ -44,6 +44,7 @@ Atendendo exatamente à necessidade de revenda e faturamento B2B:
   - Sistema de Freios (CBS / ABS)
   - Peso Seco e Combustível
 - Seleção de cores disponíveis de fábrica com pré-visualização.
+- O cadastro permite marcar cada cor como **Disponível**, **Sob Reserva** ou **Esgotado**; cores reservadas/esgotadas ficam destacadas na vitrine e não podem ser adicionadas a novos pedidos.
 
 ---
 
@@ -77,6 +78,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Cadastrar nova motocicleta 0 KM (sem complicação de categorias).
   - Editar qualquer modelo existente.
   - Inserir até 6 fotos (URL ou upload local).
+  - Escolher uma tag para a vitrine: **Lançamento**, **Muito Procurada**, **Mais Vendida** ou **Promoção**.
   - Alterar *Preço para Faturar* e *Preço Faturado*.
   - O preço para cliente final é interno e pode ser consultado na aba **Valores**; ele não é enviado ao catálogo público.
   - Definir disponibilidade (Pronta Entrega, Poucas Unidades, Sob Encomenda, Esgotado).
@@ -97,9 +99,13 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Exportar Backup completo em JSON.
   - Importar dados via JSON.
   - Restaurar modelos originais de fábrica em 1 clique.
+  - A aba **Valores** alterna as cores das linhas, realça aumentos no preço faturado e gera um único PDF com os preços para faturar e faturados, em colunas separadas.
+  - Campos digitáveis são convertidos para maiúsculas. Senhas, URLs, chaves e códigos lidos por QR/barcode preservam maiúsculas e minúsculas.
 
 ### 8. Compras, Vendas, Estoque e Documentos
 - Aba administrativa **Compras** para registrar cada moto individualmente: modelo, cor, ano, chassi completo ou últimos 5 caracteres, placa, Renavam, loja, cidade/UF, comprador informado na nota, número e data de faturamento da NF e data de recebimento.
+- Cada compra pode ser editada ou excluída enquanto não estiver vinculada a um pedido/venda; registros vendidos, entregues ou já associados a pedidos ficam protegidos.
+- Modelos também aceitam os status gerais **Esgotado** e **Indisponível**, além da disponibilidade específica por cor.
 - A aba **Vendas** reúne os pedidos e aguarda motos recebidas. Somente unidades com status **Recebida** ou **Disponível** podem ser reservadas; o estoque é baixado quando o pedido é marcado como entregue. A quantidade disponível para venda aparece nos indicadores de Compras.
 - O cadastro pode preencher dados pelo XML da NF-e e ler QR Codes/códigos de barras com a câmera em navegadores compatíveis. Confira os dados lidos antes de salvar.
 - Anexos de NF e CRLV em PDF ou imagem, código lido, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
@@ -136,7 +142,7 @@ git push -u origin main
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
 
 Para habilitar o controle seguro das unidades, as reservas automáticas de estoque e a consulta de documentos em produção:
-1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`.
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`.
 2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 

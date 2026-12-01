@@ -389,6 +389,10 @@ function formatPriceInput(value) {
     : "";
 }
 
+function uppercaseText(value) {
+  return String(value || "").trim().toLocaleUpperCase("pt-BR");
+}
+
 // Badge de disponibilidade
 const getAvailabilityBadge = (status) => {
   switch (status) {
@@ -405,13 +409,69 @@ const getAvailabilityBadge = (status) => {
         <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Sob Encomenda
       </span>`;
     case "Esgotado":
+    case "Indisponível":
       return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
-        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Esgotado
+        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> ${status}
       </span>`;
     default:
       return `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">${status}</span>`;
   }
 };
+
+const COLOR_AVAILABILITY_STATUSES = ["Disponível", "Sob Reserva", "Esgotado"];
+const MOTO_TAG_STYLES = {
+  "Lançamento": { icon: "sparkles", classes: "bg-sky-600 text-white" },
+  "Muito Procurada": { icon: "flame", classes: "bg-amber-500 text-white" },
+  "Mais Vendida": { icon: "trending-up", classes: "bg-emerald-600 text-white" },
+  "Promoção": { icon: "tag", classes: "bg-red-600 text-white" }
+};
+
+function getMotoTag(moto) {
+  if (moto.tag && Object.prototype.hasOwnProperty.call(MOTO_TAG_STYLES, moto.tag)) return moto.tag;
+  return moto.destaque ? "Promoção" : "";
+}
+
+function renderMotoTag(tag, positionClasses = "") {
+  const style = MOTO_TAG_STYLES[tag];
+  if (!style) return "";
+  return `<span class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wide shadow-sm ${style.classes} ${positionClasses}">
+    <i data-lucide="${style.icon}" class="h-3 w-3"></i>${escapeHtml(tag)}
+  </span>`;
+}
+
+function normalizeMotoColor(color) {
+  return String(color || "").trim().toLocaleUpperCase("pt-BR");
+}
+
+function getMotoColorAvailability(moto, color) {
+  const savedStatuses = Object.entries(moto.disponibilidadeCores || {});
+  const savedStatus = savedStatuses.find(([savedColor]) => normalizeMotoColor(savedColor) === normalizeMotoColor(color));
+  if (savedStatus && COLOR_AVAILABILITY_STATUSES.includes(savedStatus[1])) return savedStatus[1];
+  return ["Esgotado", "Indisponível"].includes(moto.disponibilidade) ? "Esgotado" : "Disponível";
+}
+
+function hasAvailableMotoColor(moto) {
+  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
+  return colors.some(color => getMotoColorAvailability(moto, color) === "Disponível");
+}
+
+function renderCatalogColorAvailability(moto) {
+  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
+  const statusStyles = {
+    "Disponível": "bg-emerald-50 text-emerald-700 border-emerald-200",
+    "Sob Reserva": "bg-amber-50 text-amber-800 border-amber-200",
+    "Esgotado": "bg-slate-100 text-slate-500 border-slate-200"
+  };
+  return `<div class="mt-3">
+    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">Cores e disponibilidade</span>
+    <div class="flex flex-wrap gap-1.5">${colors.map(color => {
+      const status = getMotoColorAvailability(moto, color);
+      return `<span class="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-bold ${statusStyles[status]}" title="${escapeHtml(status)}">
+        <span>${escapeHtml(color)}</span><span>· ${escapeHtml(status)}</span>
+      </span>`;
+    }).join("")}</div>
+  </div>`;
+}
 
 // ============================================================================
 // RENDERIZAÇÃO DA VITRINE DE MOTOS (CARDS EM GRADE)
@@ -425,7 +485,7 @@ function renderCatalog() {
   let list = state.motos.filter(moto => {
     // Disponibilidade
     if (state.filters.disponibilidade !== "todos") {
-      const slug = moto.disponibilidade.toLowerCase().replace(/\s+/g, '_');
+      const slug = String(moto.disponibilidade || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "_");
       if (slug !== state.filters.disponibilidade) return false;
     }
     // Busca por termo
@@ -442,8 +502,8 @@ function renderCatalog() {
   // Ordenação
   list.sort((a, b) => {
     if (state.filters.sortBy === "destaques") {
-      if (a.destaque && !b.destaque) return -1;
-      if (!a.destaque && b.destaque) return 1;
+      if (getMotoTag(a) && !getMotoTag(b)) return -1;
+      if (!getMotoTag(a) && getMotoTag(b)) return 1;
       return 0;
     }
     if (state.filters.sortBy === "menor_preco") {
@@ -496,12 +556,7 @@ function renderCatalog() {
     return `
       <div class="moto-card bg-white rounded-2xl border border-slate-200/90 overflow-hidden flex flex-col group relative">
         
-        <!-- TAG DE DESTAQUE / PROMO -->
-        ${moto.destaque ? `
-          <div class="absolute top-3 left-3 z-10 bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm uppercase tracking-wider">
-            Destaque
-          </div>
-        ` : ''}
+        ${renderMotoTag(getMotoTag(moto), "absolute top-3 left-3 z-10")}
 
         <!-- CONTADOR DE FOTOS -->
         <div class="absolute top-3 right-3 z-10 bg-slate-900/70 backdrop-blur-md text-white text-[10px] font-semibold px-2 py-0.5 rounded flex items-center gap-1">
@@ -545,6 +600,8 @@ function renderCatalog() {
               ${getAvailabilityBadge(moto.disponibilidade)}
             </div>
 
+            ${renderCatalogColorAvailability(moto)}
+
             <!-- Bloco de Preços -->
             ${priceDisplayHtml}
           </div>
@@ -555,9 +612,9 @@ function renderCatalog() {
               <i data-lucide="eye" class="w-3.5 h-3.5"></i>
               <span>Ver Detalhes</span>
             </button>
-            <button onclick="quickAddToCart('${moto.id}')" class="w-full py-2 px-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              <span>Adicionar</span>
+            <button onclick="quickAddToCart('${moto.id}')" ${hasAvailableMotoColor(moto) ? "" : "disabled"} class="w-full py-2 px-2.5 ${hasAvailableMotoColor(moto) ? "bg-red-600 hover:bg-red-700 active:scale-95" : "bg-slate-300 cursor-not-allowed"} text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+              <i data-lucide="${hasAvailableMotoColor(moto) ? "plus" : "ban"}" class="w-3.5 h-3.5"></i>
+              <span>${hasAvailableMotoColor(moto) ? "Adicionar" : "Indisponível"}</span>
             </button>
           </div>
 
@@ -580,7 +637,8 @@ function openMotoDetails(motoId) {
 
   state.currentModalMoto = moto;
   state.currentModalPhotoIndex = 0;
-  state.currentModalColor = (moto.cores && moto.cores.length > 0) ? moto.cores[0] : "Padrão";
+  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
+  state.currentModalColor = colors.find(color => getMotoColorAvailability(moto, color) === "Disponível") || colors[0];
 
   // Preenche dados básicos
   document.getElementById("modalMarcaBadge").textContent = moto.marca;
@@ -596,9 +654,11 @@ function openMotoDetails(motoId) {
   const margem = moto.precoFaturado - moto.precoParaFaturar;
   document.getElementById("modalMargemValor").textContent = `+ ${formatMoney(margem)}`;
 
-  // Tag de Destaque
+  // Tag exibida na vitrine
   const promoTag = document.getElementById("modalPromoTag");
-  if (moto.destaque) {
+  const tag = getMotoTag(moto);
+  promoTag.innerHTML = renderMotoTag(tag);
+  if (tag) {
     promoTag.classList.remove("hidden");
   } else {
     promoTag.classList.add("hidden");
@@ -676,27 +736,28 @@ function updateModalMainImage(idx) {
 function renderModalColors() {
   const moto = state.currentModalMoto;
   const container = document.getElementById("modalColorsContainer");
-  
-  if (!moto.cores || moto.cores.length === 0) {
-    container.innerHTML = `<span class="text-xs text-slate-500">Cor única de fábrica</span>`;
-    return;
-  }
-
-  container.innerHTML = moto.cores.map((cor, idx) => `
-    <button 
-      onclick="selectModalColor('${cor}')" 
-      class="color-badge-btn text-xs px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 ${idx === 0 ? 'selected' : ''}"
-      data-color="${cor}"
-    >
-      ${cor}
-    </button>
-  `).join("");
+  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
+  container.innerHTML = colors.map(cor => {
+    const status = getMotoColorAvailability(moto, cor);
+    const available = status === "Disponível";
+    return `<button type="button" ${available ? "" : "disabled"} aria-pressed="${state.currentModalColor === cor}"
+      class="color-badge-btn text-xs px-3 py-1.5 rounded-lg border ${available ? "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" : "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"} ${state.currentModalColor === cor ? "selected" : ""}"
+      data-color="${escapeHtml(cor)}">
+      ${escapeHtml(cor)} <span class="ml-1 text-[10px]">${escapeHtml(status)}</span>
+    </button>`;
+  }).join("");
+  container.querySelectorAll(".color-badge-btn:not(:disabled)").forEach(button => {
+    button.addEventListener("click", () => selectModalColor(button.dataset.color));
+  });
 }
 
 function selectModalColor(cor) {
+  if (!state.currentModalMoto || getMotoColorAvailability(state.currentModalMoto, cor) !== "Disponível") return;
   state.currentModalColor = cor;
   document.querySelectorAll(".color-badge-btn").forEach(btn => {
-    if (btn.getAttribute("data-color") === cor) {
+    const selected = btn.getAttribute("data-color") === cor;
+    btn.setAttribute("aria-pressed", String(selected));
+    if (selected) {
       btn.classList.add("selected");
     } else {
       btn.classList.remove("selected");
@@ -761,6 +822,10 @@ function closeCart() {
 function addToCart(moto, quantidade = 1, cor = "") {
   if (!moto) return;
   const chosenColor = cor || (moto.cores && moto.cores.length > 0 ? moto.cores[0] : "Padrão");
+  if (getMotoColorAvailability(moto, chosenColor) !== "Disponível") {
+    showToast(`A cor ${chosenColor} está ${getMotoColorAvailability(moto, chosenColor).toLowerCase()}.`);
+    return false;
+  }
 
   const existingIndex = state.cart.findIndex(item => item.id === moto.id && item.cor === chosenColor);
 
@@ -783,12 +848,16 @@ function addToCart(moto, quantidade = 1, cor = "") {
   Storage.saveCart(state.cart);
   updateCartBadge();
   showToast(`${quantidade}x ${moto.nome} adicionada(s) ao seu pedido!`);
+  return true;
 }
 
 function quickAddToCart(motoId) {
   const moto = state.motos.find(m => m.id === motoId);
   if (moto) {
-    addToCart(moto, 1);
+    const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
+    const color = colors.find(item => getMotoColorAvailability(moto, item) === "Disponível");
+    if (color) addToCart(moto, 1, color);
+    else showToast("Não há cores disponíveis para este modelo.");
   }
 }
 
@@ -1257,16 +1326,24 @@ function renderAdminValores() {
   const tbody = document.getElementById("adminValoresTableBody");
   if (!tbody) return;
   if (!state.retailPricesLoaded && typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
-    tbody.innerHTML = `<tr><td colspan="5" class="p-5 text-center text-slate-500">Carregando valores internos...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="p-5 text-center text-slate-500">Carregando valores internos...</td></tr>`;
     return;
   }
-  tbody.innerHTML = state.motos.map(moto => {
+  tbody.innerHTML = state.motos.map((moto, index) => {
     const price = Number(state.retailPrices[moto.id]) || 0;
+    const difference = (Number(moto.precoFaturado) || 0) - (Number(moto.precoParaFaturar) || 0);
+    const hasIncrease = difference > 0;
+    const differenceBadge = hasIncrease
+      ? `<span class="inline-flex whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800">AUMENTO +${formatMoney(difference)}</span>`
+      : difference < 0
+        ? `<span class="inline-flex whitespace-nowrap rounded-full border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-800">REDUÇÃO ${formatMoney(difference)}</span>`
+        : `<span class="inline-flex whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">SEM ALTERAÇÃO</span>`;
     return `
-      <tr class="hover:bg-slate-50">
+      <tr class="${index % 2 === 0 ? "bg-white" : "bg-slate-50"} hover:bg-red-50/50">
         <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(moto.nome)}</td>
-        <td class="py-3 px-4 font-mono">${formatMoney(moto.precoParaFaturar)}</td>
-        <td class="py-3 px-4 font-mono">${formatMoney(moto.precoFaturado)}</td>
+        <td class="py-3 px-4 font-mono text-slate-700">${formatMoney(moto.precoParaFaturar)}</td>
+        <td class="py-3 px-4 font-mono ${hasIncrease ? "bg-amber-50 font-bold text-amber-900" : "text-slate-700"}">${formatMoney(moto.precoFaturado)}</td>
+        <td class="py-3 px-4">${differenceBadge}</td>
         <td class="py-3 px-4 font-mono font-bold text-emerald-700">${price > 0 ? formatMoney(price) : "Não cadastrado"}</td>
         <td class="py-3 px-4 text-right">
           <button onclick="openEditMotoModal('${escapeHtml(moto.id)}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">Editar valores</button>
@@ -1274,6 +1351,39 @@ function renderAdminValores() {
       </tr>
     `;
   }).join("");
+}
+
+function printAdminValues() {
+  if (!state.motos.length) {
+    showToast("Não há veículos cadastrados para gerar a lista.");
+    return;
+  }
+
+  const tbody = document.getElementById("adminValoresPdfBody");
+  tbody.innerHTML = state.motos.map(moto => `
+    <tr>
+      <td>${escapeHtml(moto.marca || "")}</td>
+      <td class="font-bold">${escapeHtml(moto.nome || "")}</td>
+      <td>${escapeHtml(moto.ano || "")}</td>
+      <td class="text-right">${formatMoney(moto.precoParaFaturar)}</td>
+      <td class="text-right font-bold">${formatMoney(moto.precoFaturado)}</td>
+    </tr>
+  `).join("");
+  document.getElementById("adminValoresPdfTitle").textContent = "Lista de veículos — preços para faturar e faturados";
+  document.getElementById("adminValoresPdfMeta").textContent =
+    `${state.motos.length} modelo(s) · Gerado em ${formatDateBR(getTodayISO())}`;
+
+  const previousTitle = document.title;
+  const restorePrintView = () => {
+    document.body.classList.remove("printing-values");
+    document.title = previousTitle;
+    window.removeEventListener("afterprint", restorePrintView);
+  };
+  document.title = "Lista de veículos - preços para faturar e faturados";
+  document.body.classList.add("printing-values");
+  window.addEventListener("afterprint", restorePrintView);
+  window.print();
+  setTimeout(restorePrintView, 1000);
 }
 
 function renderAdminUnidades() {
@@ -1313,6 +1423,7 @@ function renderAdminUnidades() {
   }
   list.innerHTML = filtered.map(unit => {
     const historyItems = (unit.historico || []).slice().reverse();
+    const canDelete = canDeleteUnit(unit);
     const history = historyItems.length
       ? `<details class="mt-2 text-[11px] text-slate-500"><summary class="cursor-pointer font-semibold">Histórico de movimentações (${historyItems.length})</summary><ul class="mt-1 pl-4 list-disc">${historyItems.map(item =>
       `<li><span class="font-semibold">${escapeHtml(item.status || "Movimentação")}</span> · ${escapeHtml(item.data || "")}${item.observacao ? ` — ${escapeHtml(item.observacao)}` : ""}</li>`
@@ -1334,11 +1445,71 @@ function renderAdminUnidades() {
           <div class="mt-2 flex gap-2 text-[11px]">${unit.notaFiscalPath || unit.notaFiscalLocal ? '<span class="text-emerald-700 font-semibold">NF anexada</span>' : '<span class="text-red-600 font-semibold">NF pendente</span>'}${unit.crlvPath || unit.crlvLocal ? '<span class="text-emerald-700 font-semibold">CRLV anexado</span>' : '<span class="text-red-600 font-semibold">CRLV pendente</span>'}</div>
           ${history}
         </div>
-        <button type="button" data-unit-id="${escapeHtml(unit.id)}" class="btnEditUnidade px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold shrink-0">Editar / movimentar</button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" data-unit-id="${escapeHtml(unit.id)}" class="btnEditUnidade px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold">Editar / movimentar</button>
+          <button type="button" data-unit-id="${escapeHtml(unit.id)}" ${canDelete ? "" : "disabled"} title="${canDelete ? "Excluir veículo" : "Veículos vinculados a pedidos ou já vendidos/entregues não podem ser excluídos"}" aria-label="Excluir ${escapeHtml(unit.modelo || "veículo")}" class="btnDeleteUnidade p-2 rounded-lg ${canDelete ? "bg-red-50 hover:bg-red-100 text-red-600" : "bg-slate-100 text-slate-400 cursor-not-allowed"}">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
       </div>
     </article>`;
   }).join("");
   lucide.createIcons();
+}
+
+function canDeleteUnit(unit) {
+  const allowedStatuses = ["Comprada", "Recebida", "Disponível"];
+  const linkedToOrder = (state.orders || []).some(order =>
+    (Array.isArray(order.entrega?.unidades) ? order.entrega.unidades : []).some(delivery => delivery.unitId === unit.id)
+  );
+  return allowedStatuses.includes(unit.status) && !unit.pedidoCodigo && !linkedToOrder;
+}
+
+async function deleteUnidade(unitId) {
+  const unit = state.unidades.find(item => item.id === unitId);
+  if (!unit) return;
+  if (!canDeleteUnit(unit)) {
+    showToast("Não é possível excluir uma moto vinculada a um pedido ou já vendida/entregue.");
+    return;
+  }
+  if (!confirm(`Tem certeza que deseja excluir a moto ${unit.modelo || ""} (chassi final ${String(unit.chassi || "").slice(-5)})?`)) return;
+
+  const remainingUnits = state.unidades.filter(item => item.id !== unitId);
+  let deletedFromCloud = false;
+  try {
+    if (canUseInventoryApi() && typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+      const response = await fetch(`/api/unidades?id=${encodeURIComponent(unitId)}`, {
+        method: "DELETE",
+        headers: { "x-admin-pin": state.adminPin }
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      deletedFromCloud = true;
+    }
+
+    state.unidades = remainingUnits;
+    try {
+      Storage.saveUnidades(state.unidades);
+    } catch (error) {
+      renderAdminUnidades();
+      console.error("Moto excluída, mas não foi possível atualizar o armazenamento local:", error);
+      showToast(deletedFromCloud
+        ? "Moto excluída da nuvem, mas o cache local não pôde ser atualizado."
+        : "Moto removida da lista, mas o armazenamento local não pôde ser atualizado.");
+      return;
+    }
+    renderAdminUnidades();
+    try {
+      await reconcileInventoryReservations();
+    } catch (error) {
+      console.error("Moto excluída, mas não foi possível atualizar as reservas:", error);
+      showToast(`Moto excluída, mas as reservas não foram atualizadas: ${error.message || "erro inesperado."}`);
+      return;
+    }
+    showToast("Moto excluída com sucesso.");
+  } catch (error) {
+    console.error("Erro ao excluir moto comprada:", error);
+    showToast(`Não foi possível excluir a moto: ${error.message || "erro inesperado."}`);
+  }
 }
 
 function openUnidadeModal(unitId = "") {
@@ -1663,9 +1834,9 @@ async function handleSaveUnidade(event) {
           return (character === "x" ? random : (random & 0x3 | 0x8)).toString(16);
         })),
       modeloId: selectedModel ? selectedModel.id : "",
-      modelo: selectedModel?.nome || manualModel || oldUnit?.modelo || "",
-      cor: document.getElementById("unidadeCor").value.trim(),
-      ano: document.getElementById("unidadeAno").value.trim(),
+      modelo: uppercaseText(selectedModel?.nome || manualModel || oldUnit?.modelo || ""),
+      cor: uppercaseText(document.getElementById("unidadeCor").value),
+      ano: uppercaseText(document.getElementById("unidadeAno").value),
       chassi,
       renavam: document.getElementById("unidadeRenavam").value.replace(/\D/g, ""),
       placa: document.getElementById("unidadePlaca").value.replace(/[^A-Z0-9]/gi, "").toUpperCase(),
@@ -1673,18 +1844,18 @@ async function handleSaveUnidade(event) {
       pedidoCodigo: oldUnit?.pedidoCodigo || "",
       entregaAnterior: oldUnit?.entregaAnterior || null,
       createdAt: oldUnit?.createdAt || new Date().toISOString(),
-      numeroNota: document.getElementById("unidadeNota").value.trim(),
-      comprador: document.getElementById("unidadeComprador").value.trim(),
-      concessionaria: document.getElementById("unidadeConcessionaria").value.trim(),
-      cidadeCompra: document.getElementById("unidadeCidadeCompra").value.trim(),
+      numeroNota: uppercaseText(document.getElementById("unidadeNota").value),
+      comprador: uppercaseText(document.getElementById("unidadeComprador").value),
+      concessionaria: uppercaseText(document.getElementById("unidadeConcessionaria").value),
+      cidadeCompra: uppercaseText(document.getElementById("unidadeCidadeCompra").value),
       ufCompra: document.getElementById("unidadeUfCompra").value.trim().toUpperCase(),
       codigoDocumentoTipo: document.getElementById("unidadeCodigoTipo").value,
       codigoDocumento: document.getElementById("unidadeCodigoDocumento").value.trim(),
       dataFaturamento: document.getElementById("unidadeDataFaturamento").value,
       dataRecebimento: document.getElementById("unidadeDataRecebimento").value,
-      cliente: document.getElementById("unidadeCliente").value.trim(),
-      loja: document.getElementById("unidadeLoja").value.trim(),
-      cidadeDestino: document.getElementById("unidadeCidadeDestino").value.trim(),
+      cliente: uppercaseText(document.getElementById("unidadeCliente").value),
+      loja: uppercaseText(document.getElementById("unidadeLoja").value),
+      cidadeDestino: uppercaseText(document.getElementById("unidadeCidadeDestino").value),
       dataVenda: document.getElementById("unidadeDataVenda").value,
       dataEntrega: document.getElementById("unidadeDataEntrega").value,
       notaFiscalPath: oldUnit?.notaFiscalPath || "",
@@ -1693,7 +1864,7 @@ async function handleSaveUnidade(event) {
       crlvLocal: oldUnit?.crlvLocal || null,
       historico: oldUnit?.historico || []
     };
-    const note = document.getElementById("unidadeObservacao").value.trim();
+    const note = uppercaseText(document.getElementById("unidadeObservacao").value);
     if (["Vendida", "Entregue"].includes(unit.status) && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
       alert("Para registrar uma unidade como vendida ou entregue, informe a data da venda e o cliente ou a loja.");
       return;
@@ -1858,7 +2029,7 @@ function renderAdminMotosTable() {
           <td class="py-3 px-4">
             <div class="space-y-1">
               ${getAvailabilityBadge(moto.disponibilidade)}
-              ${moto.destaque ? '<span class="inline-block text-[10px] bg-red-100 text-red-700 px-1.5 py-0.2 rounded font-bold uppercase">Promo</span>' : ''}
+              ${renderMotoTag(getMotoTag(moto))}
             </div>
           </td>
           <td class="py-3 px-4 text-right">
@@ -1888,7 +2059,7 @@ function renderAdminMotosTable() {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(moto.nome)}</span>
-                ${moto.destaque ? '<span class="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-bold uppercase">Promo</span>' : ''}
+                ${renderMotoTag(getMotoTag(moto))}
               </div>
               <p class="text-[11px] text-slate-500">${escapeHtml(moto.marca)} • ${escapeHtml(moto.ano)} • ${escapeHtml(moto.cilindrada)}</p>
               <div class="mt-1">${getAvailabilityBadge(moto.disponibilidade)}</div>
@@ -1948,9 +2119,10 @@ function openEditMotoModal(motoId = null) {
   form.reset();
 
   state.editingMotoPhotoList = [];
+  const editingMoto = motoId ? state.motos.find(item => item.id === motoId) : null;
 
   if (motoId) {
-    const moto = state.motos.find(m => m.id === motoId);
+    const moto = editingMoto;
     if (!moto) return;
 
     document.getElementById("modalEditMotoTitle").textContent = "Editar Motocicleta 0 KM";
@@ -1965,7 +2137,7 @@ function openEditMotoModal(motoId = null) {
     document.getElementById("editMotoPrecoClienteFinal").value = state.retailPrices[moto.id]
       ? formatPriceInput(state.retailPrices[moto.id])
       : "";
-    document.getElementById("editMotoDestaque").checked = !!moto.destaque;
+    document.getElementById("editMotoTag").value = getMotoTag(moto);
     document.getElementById("editMotoCores").value = moto.cores ? moto.cores.join(", ") : "";
 
     const specs = moto.specs || {};
@@ -1984,9 +2156,16 @@ function openEditMotoModal(motoId = null) {
     document.getElementById("editMotoAno").value = "2025/2025";
     document.getElementById("editMotoDisponibilidade").value = "Pronta Entrega";
     document.getElementById("editMotoPrecoClienteFinal").value = "";
-    document.getElementById("editMotoDestaque").checked = false;
+    document.getElementById("editMotoTag").value = "";
     state.editingMotoPhotoList = [];
   }
+
+  renderMotoColorAvailability(editingMoto ? editingMoto.disponibilidadeCores : {});
+  document.getElementById("editMotoCores").oninput = () => {
+    const draftStatuses = Array.from(document.querySelectorAll("#editMotoColorAvailability [data-color-availability]"))
+      .map(row => row.querySelector("select").value);
+    renderMotoColorAvailability({}, draftStatuses);
+  };
 
   // Preenche a grade de 6 slots de fotos
   renderPhotoInputs();
@@ -1994,6 +2173,36 @@ function openEditMotoModal(motoId = null) {
   modal.classList.remove("hidden");
   modal.classList.add("flex");
   lucide.createIcons();
+}
+
+function renderMotoColorAvailability(savedStatuses = {}, draftStatuses = []) {
+  const container = document.getElementById("editMotoColorAvailability");
+  if (!container) return;
+  const colors = document.getElementById("editMotoCores").value
+    .split(",")
+    .map(color => color.trim())
+    .filter(Boolean);
+
+  if (!colors.length) {
+    container.innerHTML = `<p class="text-[11px] text-slate-500">Cadastre as cores acima para definir a disponibilidade de cada uma.</p>`;
+    return;
+  }
+
+  const savedEntries = Object.entries(savedStatuses || {});
+  const defaultStatus = ["Esgotado", "Indisponível"].includes(document.getElementById("editMotoDisponibilidade").value)
+    ? "Esgotado"
+    : "Disponível";
+  container.innerHTML = colors.map((color, index) => {
+    const savedEntry = savedEntries.find(([savedColor]) => normalizeMotoColor(savedColor) === normalizeMotoColor(color));
+    const savedStatus = savedEntry && COLOR_AVAILABILITY_STATUSES.includes(savedEntry[1]) ? savedEntry[1] : defaultStatus;
+    const status = draftStatuses[index] || savedStatus;
+    return `<label class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2" data-color-availability>
+      <span class="min-w-0 truncate text-xs font-semibold text-slate-700">${escapeHtml(color)}</span>
+      <select aria-label="Disponibilidade da cor ${escapeHtml(color)}" class="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs">
+        ${COLOR_AVAILABILITY_STATUSES.map(option => `<option value="${option}" ${status === option ? "selected" : ""}>${option}</option>`).join("")}
+      </select>
+    </label>`;
+  }).join("");
 }
 
 function closeEditMotoModal() {
@@ -2038,6 +2247,7 @@ function renderPhotoInputs() {
       <!-- URL Input -->
       <input 
         type="text" 
+        data-preserve-case
         placeholder="Cole a URL da foto..." 
         value="${photoUrl}" 
         onchange="updatePhotoSlotUrl(${i}, this.value)"
@@ -2122,10 +2332,10 @@ async function handleSaveMoto(e) {
   const motosBeforeSave = state.motos.slice();
 
   const id = document.getElementById("editMotoId").value;
-  const nome = document.getElementById("editMotoNome").value.trim();
-  const marca = document.getElementById("editMotoMarca").value.trim();
-  const ano = document.getElementById("editMotoAno").value.trim();
-  const cilindrada = document.getElementById("editMotoCilindrada").value.trim();
+  const nome = uppercaseText(document.getElementById("editMotoNome").value);
+  const marca = uppercaseText(document.getElementById("editMotoMarca").value);
+  const ano = uppercaseText(document.getElementById("editMotoAno").value);
+  const cilindrada = uppercaseText(document.getElementById("editMotoCilindrada").value);
   const disponibilidade = document.getElementById("editMotoDisponibilidade").value;
   const precoParaFaturar = parsePriceInput(document.getElementById("editMotoPrecoParaFaturar").value);
   const precoFaturado = parsePriceInput(document.getElementById("editMotoPrecoFaturado").value);
@@ -2136,10 +2346,15 @@ async function handleSaveMoto(e) {
     alert("Informe preços válidos, por exemplo: 14.500 ou 14.500,50.");
     return;
   }
-  const destaque = document.getElementById("editMotoDestaque").checked;
+  const tag = document.getElementById("editMotoTag").value;
+  const destaque = tag === "Promoção";
   const coresRaw = document.getElementById("editMotoCores").value;
 
-  const cores = coresRaw ? coresRaw.split(",").map(c => c.trim()).filter(Boolean) : ["Padrão"];
+  const cores = coresRaw ? coresRaw.split(",").map(uppercaseText).filter(Boolean) : ["Padrão"];
+  const disponibilidadeCores = Object.fromEntries(
+    Array.from(document.querySelectorAll("#editMotoColorAvailability [data-color-availability]"))
+      .map(row => [uppercaseText(row.querySelector("span").textContent), row.querySelector("select").value])
+  );
 
   // Filtra fotos preenchidas
   const finalPhotos = state.editingMotoPhotoList.filter(p => p && p.trim().length > 0);
@@ -2148,12 +2363,12 @@ async function handleSaveMoto(e) {
   }
 
   const specs = {
-    motor: document.getElementById("editSpecMotor").value.trim(),
-    potencia: document.getElementById("editSpecPotencia").value.trim(),
-    transmissao: document.getElementById("editSpecTransmissao").value.trim(),
-    partida: document.getElementById("editSpecPartida").value.trim(),
-    tanque: document.getElementById("editSpecTanque").value.trim(),
-    freios: document.getElementById("editSpecFreios").value.trim()
+    motor: uppercaseText(document.getElementById("editSpecMotor").value),
+    potencia: uppercaseText(document.getElementById("editSpecPotencia").value),
+    transmissao: uppercaseText(document.getElementById("editSpecTransmissao").value),
+    partida: uppercaseText(document.getElementById("editSpecPartida").value),
+    tanque: uppercaseText(document.getElementById("editSpecTanque").value),
+    freios: uppercaseText(document.getElementById("editSpecFreios").value)
   };
 
   let savedMoto = null;
@@ -2172,7 +2387,9 @@ async function handleSaveMoto(e) {
         precoParaFaturar,
         precoFaturado,
         destaque,
+        tag,
         cores,
+        disponibilidadeCores,
         specs,
         photos: finalPhotos
       };
@@ -2191,7 +2408,9 @@ async function handleSaveMoto(e) {
       precoParaFaturar,
       precoFaturado,
       destaque,
+      tag,
       cores,
+      disponibilidadeCores,
       specs,
       photos: finalPhotos
     };
@@ -4450,8 +4669,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("modalBtnAddToCart").addEventListener("click", () => {
     if (!state.currentModalMoto) return;
     const qty = parseInt(document.getElementById("modalInputQty").value) || 1;
-    addToCart(state.currentModalMoto, qty, state.currentModalColor);
-    closeMotoDetails();
+    if (addToCart(state.currentModalMoto, qty, state.currentModalColor)) closeMotoDetails();
   });
 
   // Carrinho Drawer
@@ -4510,9 +4728,31 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("adminBuscaUnidade").addEventListener("input", renderAdminUnidades);
   document.getElementById("adminFiltroUnidadeStatus").addEventListener("change", renderAdminUnidades);
   document.getElementById("adminUnidadesLista").addEventListener("click", event => {
-    const button = event.target.closest(".btnEditUnidade");
-    if (button) openUnidadeModal(button.dataset.unitId);
+    const editButton = event.target.closest(".btnEditUnidade");
+    const deleteButton = event.target.closest(".btnDeleteUnidade");
+    if (editButton) openUnidadeModal(editButton.dataset.unitId);
+    if (deleteButton) deleteUnidade(deleteButton.dataset.unitId);
   });
+  document.getElementById("editMotoDisponibilidade").addEventListener("change", () => {
+    const draftStatuses = Array.from(document.querySelectorAll("#editMotoColorAvailability [data-color-availability]"))
+      .map(row => row.querySelector("select").value);
+    renderMotoColorAvailability({}, draftStatuses);
+  });
+  document.addEventListener("input", event => {
+    const input = event.target;
+    if (!input || typeof input.hasAttribute !== "function") return;
+    if (input.hasAttribute("data-preserve-case") || input.inputMode === "decimal") return;
+    if (input.tagName !== "TEXTAREA" && !["text", "search", "email"].includes(input.type)) return;
+    const uppercaseValue = input.value.toLocaleUpperCase("pt-BR");
+    if (uppercaseValue === input.value) return;
+    const supportsSelection = input.tagName === "TEXTAREA" || ["text", "search"].includes(input.type);
+    const selectionStart = supportsSelection ? input.selectionStart : null;
+    const selectionEnd = supportsSelection ? input.selectionEnd : null;
+    input.value = uppercaseValue;
+    if (typeof selectionStart === "number" && typeof selectionEnd === "number") {
+      input.setSelectionRange(selectionStart, selectionEnd);
+    }
+  }, true);
 
   // Gestão Pedidos Admin
   document.getElementById("adminFilterStatusPedido").addEventListener("change", renderAdminPedidos);
@@ -4544,6 +4784,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("relatorioFiltroStatus").addEventListener("change", renderAdminRelatorios);
   document.getElementById("btnExportReportCSV").addEventListener("click", exportReportCSV);
   document.getElementById("btnPrintReport").addEventListener("click", printAdminReport);
+  document.getElementById("btnPrintPriceList").addEventListener("click", printAdminValues);
   window.addEventListener("afterprint", () => {
     document.body.classList.remove("printing-report");
   });

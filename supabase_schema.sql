@@ -15,14 +15,22 @@ CREATE TABLE IF NOT EXISTS public.motocicletas (
     cilindrada VARCHAR(50) NOT NULL,
     preco_para_faturar NUMERIC(12, 2) NOT NULL DEFAULT 0.00, -- Custo base / fábrica
     preco_faturado NUMERIC(12, 2) NOT NULL DEFAULT 0.00,      -- Preço atacado lojista
-    disponibilidade VARCHAR(50) NOT NULL DEFAULT 'Pronta Entrega', -- 'Pronta Entrega', 'Poucas Unidades', 'Sob Encomenda', 'Esgotado'
+    disponibilidade VARCHAR(50) NOT NULL DEFAULT 'Pronta Entrega', -- 'Pronta Entrega', 'Poucas Unidades', 'Sob Encomenda', 'Esgotado', 'Indisponível'
     destaque BOOLEAN NOT NULL DEFAULT false,
+    tag VARCHAR(40) NOT NULL DEFAULT '',
     cores TEXT[] DEFAULT ARRAY['Padrão']::TEXT[],
+    disponibilidade_cores JSONB NOT NULL DEFAULT '{}'::JSONB,
     photos TEXT[] DEFAULT ARRAY[]::TEXT[], -- Array de até 6 fotos (URLs ou base64)
     specs JSONB DEFAULT '{}'::JSONB,        -- { motor, potencia, transmissao, partida, tanque, freios, peso, combustivel }
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE public.motocicletas
+    ADD COLUMN IF NOT EXISTS disponibilidade_cores JSONB NOT NULL DEFAULT '{}'::JSONB;
+
+ALTER TABLE public.motocicletas
+    ADD COLUMN IF NOT EXISTS tag VARCHAR(40) NOT NULL DEFAULT '';
 
 -- 2. TABELA DE PEDIDOS DE COMPRA B2B
 CREATE TABLE IF NOT EXISTS public.pedidos (

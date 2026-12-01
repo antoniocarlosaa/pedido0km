@@ -323,6 +323,19 @@ module.exports = async function handler(req, res) {
     if (req.method === "DELETE") {
       const id = String(req.query.id || "");
       if (!/^[0-9a-f-]{36}$/i.test(id)) return send(res, 400, { error: "Identificador inválido." });
+      const units = await databaseRequest(
+        `unidades_motos?select=id,status,pedido_codigo&id=eq.${encodeURIComponent(id)}&limit=1`,
+        config
+      );
+      if (!units.length) return send(res, 404, { error: "Moto não encontrada." });
+      const unit = units[0];
+      const orders = await databaseRequest("pedidos?select=unidades_entregas", config);
+      const linkedToOrder = orders.some(order =>
+        Array.isArray(order.unidades_entregas) && order.unidades_entregas.some(delivery => delivery.unitId === id)
+      );
+      if (!["Comprada", "Recebida", "Disponível"].includes(unit.status) || unit.pedido_codigo || linkedToOrder) {
+        return send(res, 409, { error: "Só é possível excluir motos ainda não vendidas, entregues ou vinculadas a pedidos." });
+      }
       await databaseRequest(`unidades_motos?id=eq.${encodeURIComponent(id)}`, config, { method: "DELETE" });
       return send(res, 200, { ok: true });
     }

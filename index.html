@@ -178,6 +178,8 @@
               <option value="pronta_entrega">Pronta Entrega</option>
               <option value="sob_encomenda">Sob Encomenda</option>
               <option value="poucas_unidades">Poucas Unidades</option>
+              <option value="esgotado">Esgotado</option>
+              <option value="indisponivel">Indisponível</option>
             </select>
           </div>
 
@@ -264,9 +266,7 @@
               <img id="modalMainImage" src="" alt="Foto da Moto" class="w-full h-full object-contain p-3 sm:p-4 transition-transform duration-300 group-hover:scale-105">
               
               <!-- Badges sobre a foto -->
-              <div id="modalPromoTag" class="hidden absolute top-3 left-3 bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-md shadow-md uppercase tracking-wide">
-                Condição Especial
-              </div>
+              <div id="modalPromoTag" class="hidden absolute top-3 left-3 z-10"></div>
 
               <!-- Indicador de Foto Atual -->
               <div class="absolute bottom-3 right-3 bg-slate-900/75 backdrop-blur-md text-white text-[11px] font-semibold px-2 py-1 rounded-md">
@@ -783,9 +783,23 @@
       </div>
 
       <div id="adminSectionValores" class="hidden space-y-4 sm:space-y-6">
-        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
-          <h3 class="text-base sm:text-lg font-bold text-slate-900">Valores internos</h3>
-          <p class="text-xs text-slate-500 mt-1">O preço para cliente final é privado e não aparece no catálogo. Para alterar valores, edite o modelo em Motos.</p>
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Valores internos</h3>
+            <p class="text-xs text-slate-500 mt-1">O preço para cliente final é privado e não aparece no catálogo. Para alterar valores, edite o modelo em Motos.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="flex items-center gap-2 text-[11px] text-slate-600">
+              <span class="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-1 font-bold text-amber-800">Aumento</span>
+              <span>Preço faturado maior que o preço para faturar</span>
+            </div>
+            <div class="flex flex-wrap gap-2 no-print">
+              <button id="btnPrintPriceList" type="button" class="px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5">
+                <i data-lucide="file-text" class="w-4 h-4"></i> Gerar PDF com os dois preços
+              </button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 no-print">O botão abre a janela de impressão; escolha “Salvar como PDF”.</p>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div class="overflow-x-auto">
@@ -795,6 +809,7 @@
                   <th class="py-3 px-4">Modelo</th>
                   <th class="py-3 px-4">Preço para faturar</th>
                   <th class="py-3 px-4">Preço faturado / lojista</th>
+                  <th class="py-3 px-4">Variação</th>
                   <th class="py-3 px-4">Preço cliente final</th>
                   <th class="py-3 px-4 text-right">Ação</th>
                 </tr>
@@ -802,6 +817,24 @@
               <tbody id="adminValoresTableBody" class="divide-y divide-slate-100"></tbody>
             </table>
           </div>
+        </div>
+        <div id="adminValoresPdfPrint" class="hidden">
+          <div class="mb-6 border-b-2 border-slate-800 pb-4">
+            <h1 id="adminValoresPdfTitle" class="text-2xl font-bold text-slate-900"></h1>
+            <p id="adminValoresPdfMeta" class="mt-1 text-sm text-slate-600"></p>
+          </div>
+          <table class="w-full border-collapse text-sm">
+            <thead>
+              <tr class="border-b-2 border-slate-700 text-left">
+                <th class="px-3 py-2">Marca</th>
+                <th class="px-3 py-2">Modelo</th>
+                <th class="px-3 py-2">Ano / Modelo</th>
+                <th class="px-3 py-2 text-right">Preço para faturar</th>
+                <th class="px-3 py-2 text-right">Preço faturado</th>
+              </tr>
+            </thead>
+            <tbody id="adminValoresPdfBody"></tbody>
+          </table>
         </div>
       </div>
 
@@ -1049,7 +1082,7 @@
 
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Alterar Senha do Admin</label>
-              <input type="text" id="configNewPasswordInput" placeholder="Nova senha (deixe em branco para manter a atual)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
+              <input type="text" id="configNewPasswordInput" data-preserve-case placeholder="Nova senha (deixe em branco para manter a atual)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
             </div>
 
             <!-- INTEGRAÇÃO COM SUPABASE -->
@@ -1070,11 +1103,11 @@
               <div class="grid grid-cols-1 gap-3">
                 <div>
                   <label class="block text-[11px] font-semibold text-slate-600 mb-1">Supabase Project URL</label>
-                  <input type="text" id="configSupabaseUrlInput" placeholder="https://xyzcompany.supabase.co" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono">
+                  <input type="text" id="configSupabaseUrlInput" data-preserve-case placeholder="https://xyzcompany.supabase.co" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono">
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-slate-600 mb-1">Supabase Anon Public Key</label>
-                  <input type="text" id="configSupabaseKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono">
+                  <input type="text" id="configSupabaseKeyInput" data-preserve-case placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono">
                 </div>
               </div>
             </div>
@@ -1160,6 +1193,7 @@
               <option value="Poucas Unidades">Poucas Unidades</option>
               <option value="Sob Encomenda">Sob Encomenda</option>
               <option value="Esgotado">Esgotado</option>
+              <option value="Indisponível">Indisponível</option>
             </select>
           </div>
         </div>
@@ -1195,11 +1229,16 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-4 pt-2">
-            <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
-              <input type="checkbox" id="editMotoDestaque" class="rounded text-red-600 focus:ring-red-500 w-4 h-4">
-              <span>Destacar este modelo no catálogo (Condição Especial)</span>
-            </label>
+          <div class="max-w-sm pt-2">
+            <label for="editMotoTag" class="block text-xs font-bold text-slate-700 mb-1">Tag na página inicial</label>
+            <select id="editMotoTag" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-red-500">
+              <option value="">Sem tag</option>
+              <option value="Lançamento">Lançamento</option>
+              <option value="Muito Procurada">Muito Procurada</option>
+              <option value="Mais Vendida">Mais Vendida</option>
+              <option value="Promoção">Promoção</option>
+            </select>
+            <span class="text-[11px] text-slate-500">A tag selecionada aparece no card da moto na vitrine.</span>
           </div>
         </div>
 
@@ -1225,6 +1264,10 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Cores (separadas por vírgula)</label>
             <input type="text" id="editMotoCores" placeholder="Ex: Vermelho Perolizado, Preto Fosco, Azul Metálico" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
+          </div>
+          <div class="space-y-2">
+            <p class="text-[11px] text-slate-500">Defina quais cores podem ser pedidas. Cores reservadas ou esgotadas não poderão ser adicionadas ao pedido.</p>
+            <div id="editMotoColorAvailability" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -1588,7 +1631,7 @@
               </button>
             </div>
             <label class="block text-xs font-semibold text-slate-700">Código lido (NF-e ou CRLV)
-              <input id="unidadeCodigoDocumento" maxlength="2000" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm font-mono">
+              <input id="unidadeCodigoDocumento" data-preserve-case maxlength="2000" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm font-mono">
             </label>
           </div>
           <label class="text-xs font-semibold text-slate-700">Nota fiscal (PDF ou imagem)<input id="unidadeArquivoNota" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs"></label>
