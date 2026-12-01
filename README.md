@@ -45,7 +45,7 @@ Atendendo exatamente à necessidade de revenda e faturamento B2B:
   - Sistema de Freios (CBS / ABS)
   - Peso Seco e Combustível
 - Seleção de cores disponíveis de fábrica com pré-visualização.
-- O cadastro permite marcar cada cor como **Disponível**, **Sob Reserva** ou **Esgotado**; cores reservadas/esgotadas ficam destacadas na vitrine e não podem ser adicionadas a novos pedidos.
+- O cadastro permite definir a disponibilidade de cada cor: **Disponível** (pronta entrega), **Disponível para pedidos** (sob encomenda), **Sob Reserva**, **Esgotado** ou **Indisponível**. Cores reservadas, esgotadas ou indisponíveis ficam bloqueadas para novos pedidos.
 
 ---
 

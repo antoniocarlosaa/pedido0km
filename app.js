@@ -431,7 +431,8 @@ const getAvailabilityBadge = (status) => {
   }
 };
 
-const COLOR_AVAILABILITY_STATUSES = ["Disponível", "Sob Reserva", "Esgotado"];
+const COLOR_AVAILABILITY_STATUSES = ["Disponível", "Disponível para pedidos", "Sob Reserva", "Esgotado", "Indisponível"];
+const ORDERABLE_COLOR_STATUSES = new Set(["Disponível", "Disponível para pedidos"]);
 const MOTO_TAG_STYLES = {
   "Lançamento": { icon: "sparkles", classes: "bg-sky-600 text-white" },
   "Muito Procurada": { icon: "flame", classes: "bg-amber-500 text-white" },
@@ -461,21 +462,25 @@ function getMotoColorAvailability(moto, color) {
   const savedStatuses = Object.entries(moto.disponibilidadeCores || {});
   const savedStatus = savedStatuses.find(([savedColor]) => normalizeMotoColor(savedColor) === normalizeMotoColor(color));
   if (savedStatus && COLOR_AVAILABILITY_STATUSES.includes(savedStatus[1])) return savedStatus[1];
-  return ["Esgotado", "Indisponível"].includes(moto.disponibilidade) ? "Esgotado" : "Disponível";
+  if (["Esgotado", "Indisponível"].includes(moto.disponibilidade)) return "Indisponível";
+  if (["Disponível para pedidos", "Sob Encomenda"].includes(moto.disponibilidade)) return "Disponível para pedidos";
+  return "Disponível";
 }
 
 function hasAvailableMotoColor(moto) {
   if (moto.disponibilidade === "Sob Reserva") return false;
   const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
-  return colors.some(color => getMotoColorAvailability(moto, color) === "Disponível");
+  return colors.some(color => ORDERABLE_COLOR_STATUSES.has(getMotoColorAvailability(moto, color)));
 }
 
 function renderCatalogColorAvailability(moto) {
   const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
   const statusStyles = {
     "Disponível": "bg-emerald-50 text-emerald-700 border-emerald-200",
+    "Disponível para pedidos": "bg-blue-50 text-blue-700 border-blue-200",
     "Sob Reserva": "bg-amber-50 text-amber-800 border-amber-200",
-    "Esgotado": "bg-slate-100 text-slate-500 border-slate-200"
+    "Esgotado": "bg-slate-100 text-slate-500 border-slate-200",
+    "Indisponível": "bg-slate-100 text-slate-500 border-slate-200"
   };
   return `<div class="mt-3">
     <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">Cores e disponibilidade</span>
@@ -747,14 +752,14 @@ function updateModalMainImage(idx) {
   });
 }
 
-// Renderiza botões de cores disponíveis
+// Renderiza botões de cores que podem ser adicionadas ao pedido
 function renderModalColors() {
   const moto = state.currentModalMoto;
   const container = document.getElementById("modalColorsContainer");
   const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
   container.innerHTML = colors.map(cor => {
     const status = getMotoColorAvailability(moto, cor);
-    const available = status === "Disponível";
+    const available = ORDERABLE_COLOR_STATUSES.has(status);
     return `<button type="button" ${available ? "" : "disabled"} aria-pressed="${state.currentModalColor === cor}"
       class="color-badge-btn text-xs px-3 py-1.5 rounded-lg border ${available ? "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" : "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"} ${state.currentModalColor === cor ? "selected" : ""}"
       data-color="${escapeHtml(cor)}">
@@ -772,21 +777,21 @@ function updateModalColorSelection() {
   const hint = document.getElementById("modalColorSelectionHint");
   const selectedColor = state.currentModalColor;
   const canAdd = Boolean(
-    moto && selectedColor && getMotoColorAvailability(moto, selectedColor) === "Disponível"
+    moto && selectedColor && ORDERABLE_COLOR_STATUSES.has(getMotoColorAvailability(moto, selectedColor))
   );
 
   addButton.disabled = !canAdd;
   addButton.classList.toggle("opacity-50", !canAdd);
   addButton.classList.toggle("cursor-not-allowed", !canAdd);
   hint.textContent = !hasAvailableMotoColor(moto)
-    ? "Não há cores disponíveis para este modelo."
+    ? "Não há cores disponíveis para pedido neste modelo."
     : canAdd
-      ? `Cor selecionada: ${selectedColor}`
+      ? `Cor selecionada: ${selectedColor}${getMotoColorAvailability(moto, selectedColor) === "Disponível para pedidos" ? " (sob encomenda)" : ""}`
       : "Selecione a cor desejada antes de adicionar ao pedido.";
 }
 
 function selectModalColor(cor) {
-  if (!state.currentModalMoto || getMotoColorAvailability(state.currentModalMoto, cor) !== "Disponível") return;
+  if (!state.currentModalMoto || !ORDERABLE_COLOR_STATUSES.has(getMotoColorAvailability(state.currentModalMoto, cor))) return;
   state.currentModalColor = cor;
   document.querySelectorAll(".color-badge-btn").forEach(btn => {
     const selected = btn.getAttribute("data-color") === cor;
@@ -863,8 +868,9 @@ function addToCart(moto, quantidade = 1, cor = "") {
     return false;
   }
   const chosenColor = cor;
-  if (getMotoColorAvailability(moto, chosenColor) !== "Disponível") {
-    showToast(`A cor ${chosenColor} está ${getMotoColorAvailability(moto, chosenColor).toLowerCase()}.`);
+  const colorStatus = getMotoColorAvailability(moto, chosenColor);
+  if (!ORDERABLE_COLOR_STATUSES.has(colorStatus)) {
+    showToast(`A cor ${chosenColor} está ${colorStatus.toLowerCase()} e não pode ser adicionada ao pedido.`);
     return false;
   }
 
@@ -2309,11 +2315,14 @@ function renderMotoColorAvailability(savedStatuses = {}, draftStatuses = []) {
   }
 
   const savedEntries = Object.entries(savedStatuses || {});
-  const defaultStatus = ["Esgotado", "Indisponível"].includes(document.getElementById("editMotoDisponibilidade").value)
-    ? "Esgotado"
-    : document.getElementById("editMotoDisponibilidade").value === "Sob Reserva"
+  const motoStatus = document.getElementById("editMotoDisponibilidade").value;
+  const defaultStatus = ["Esgotado", "Indisponível"].includes(motoStatus)
+    ? "Indisponível"
+    : motoStatus === "Sob Reserva"
       ? "Sob Reserva"
-      : "Disponível";
+      : ["Disponível para pedidos", "Sob Encomenda"].includes(motoStatus)
+        ? "Disponível para pedidos"
+        : "Disponível";
   container.innerHTML = colors.map((color, index) => {
     const savedEntry = savedEntries.find(([savedColor]) => normalizeMotoColor(savedColor) === normalizeMotoColor(color));
     const savedStatus = savedEntry && COLOR_AVAILABILITY_STATUSES.includes(savedEntry[1]) ? savedEntry[1] : defaultStatus;

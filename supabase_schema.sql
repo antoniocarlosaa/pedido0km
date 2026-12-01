@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS public.motocicletas (
     destaque BOOLEAN NOT NULL DEFAULT false,
     tag VARCHAR(40) NOT NULL DEFAULT '',
     cores TEXT[] DEFAULT ARRAY['Padrão']::TEXT[],
-    disponibilidade_cores JSONB NOT NULL DEFAULT '{}'::JSONB,
+    disponibilidade_cores JSONB NOT NULL DEFAULT '{}'::JSONB, -- Status por cor: Disponível, Disponível para pedidos, Sob Reserva, Esgotado ou Indisponível
     photos TEXT[] DEFAULT ARRAY[]::TEXT[], -- Array de até 6 fotos (URLs ou base64)
     specs JSONB DEFAULT '{}'::JSONB,        -- { motor, potencia, transmissao, partida, tanque, freios, peso, combustivel }
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
