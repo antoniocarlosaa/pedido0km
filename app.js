@@ -2110,7 +2110,11 @@ async function handlePublicDocumentSearch(event) {
     </div>`;
   } catch (error) {
     console.error("Consulta de documentos falhou:", error);
-    result.innerHTML = `<p class="text-sm text-red-700">Consulta indisponível. O serviço de documentos precisa estar configurado no servidor.</p>`;
+    const message = error.message || "";
+    const configurationMissing = /SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|integração segura de unidades/i.test(message);
+    result.innerHTML = configurationMissing
+      ? `<p class="text-sm text-red-700">Consulta indisponível. Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nas variáveis do servidor Vercel, confirme o bucket privado documentos-motos e publique um novo deploy.</p>`
+      : `<p class="text-sm text-red-700">Consulta indisponível. Tente novamente mais tarde ou contate o administrador.</p>`;
   }
 }
 
@@ -2700,6 +2704,63 @@ function unitMatchesOrderItem(unit, item) {
   const requestedColor = normalizeInventoryText(item.cor);
   if (!requestedColor || ["padrao", "qualquer", "variada"].includes(requestedColor)) return true;
   return requestedColor === normalizeInventoryText(unit.cor);
+}
+
+function getDeliveryUnitOptions(order, item, rowIndex, currentUnitId) {
+  const reservedByOtherOrders = new Set();
+  for (const otherOrder of state.orders || []) {
+    if (otherOrder.id === order.id || otherOrder.status === "Cancelado"
+      || normalizeOrder(otherOrder).entrega.status === "Entregue") continue;
+    for (const allocation of normalizeOrder(otherOrder).entrega.unidades) {
+      if (allocation.unitId) reservedByOtherOrders.add(allocation.unitId);
+    }
+  }
+  const reservedByOtherRows = new Set((order.entrega.unidades || [])
+    .filter((_, index) => index !== rowIndex)
+    .map(allocation => allocation.unitId)
+    .filter(Boolean));
+
+  return (state.unidades || [])
+    .filter(unit => unitMatchesOrderItem(unit, item)
+      && (isReservableUnit(unit) || unit.id === currentUnitId)
+      && (!unit.pedidoCodigo || unit.pedidoCodigo === order.id)
+      && (!reservedByOtherOrders.has(unit.id) || unit.id === currentUnitId)
+      && (!reservedByOtherRows.has(unit.id) || unit.id === currentUnitId))
+    .sort((a, b) => `${inventoryUnitSortKey(a)}:${a.id}`.localeCompare(`${inventoryUnitSortKey(b)}:${b.id}`));
+}
+
+function validateDeliveryUnitSelections(order, allocations, previouslyDelivered) {
+  const reservedByOtherOrders = new Set();
+  for (const otherOrder of state.orders || []) {
+    if (otherOrder.id === order.id || otherOrder.status === "Cancelado"
+      || normalizeOrder(otherOrder).entrega.status === "Entregue") continue;
+    for (const allocation of normalizeOrder(otherOrder).entrega.unidades) {
+      if (allocation.unitId) reservedByOtherOrders.add(allocation.unitId);
+    }
+  }
+
+  const selectedIds = allocations.map(allocation => allocation.unitId).filter(Boolean);
+  if (new Set(selectedIds).size !== selectedIds.length) {
+    throw new Error("Selecione uma moto diferente para cada unidade deste pedido.");
+  }
+  for (let index = 0; index < allocations.length; index++) {
+    const allocation = allocations[index];
+    if (!allocation.unitId) continue;
+    const unit = (state.unidades || []).find(candidate => candidate.id === allocation.unitId);
+    if (!unit || !unitMatchesOrderItem(unit, {
+      id: allocation.id || "",
+      nome: allocation.modelo,
+      cor: allocation.cor
+    })) {
+      throw new Error("A moto selecionada não corresponde ao modelo ou à cor deste pedido. Atualize o estoque e tente novamente.");
+    }
+    const isExistingDelivery = previouslyDelivered && unit.status === "Entregue" && unit.pedidoCodigo === order.id;
+    if ((!isReservableUnit(unit) && !isExistingDelivery)
+      || (unit.pedidoCodigo && unit.pedidoCodigo !== order.id)
+      || reservedByOtherOrders.has(unit.id)) {
+      throw new Error("Uma das motos selecionadas já foi reservada para outro pedido ou não está disponível.");
+    }
+  }
 }
 
 function inventoryUnitSortKey(unit) {
@@ -4285,6 +4346,8 @@ function renderEntregaUnidadesRows(order) {
   container.innerHTML = expanded.map((item, idx) => {
     const prev = savedUnits[idx] || {};
     const assignedUnit = prev.unitId && state.unidades.find(unit => unit.id === prev.unitId);
+    const unitOptions = getDeliveryUnitOptions(order, item, idx, assignedUnit?.id || "");
+    const selectedUnit = unitOptions.find(unit => unit.id === assignedUnit?.id);
     const fallbackChassi = idx === 0 && !prev.chassi5 ? (order.entrega?.chassiUltimos5 || "") : "";
     const fallbackPlaca = idx === 0 && !prev.placa ? (order.entrega?.placa || "") : "";
     return `
@@ -4293,22 +4356,61 @@ function renderEntregaUnidadesRows(order) {
           <span class="text-[10px] font-bold uppercase text-slate-400 block">${item.isExtra ? "Moto extra" : `Moto #${idx + 1}`}</span>
           <span class="text-xs font-bold text-slate-800">${escapeHtml(item.nome || item.modelo)}</span>
           <span class="text-[11px] text-slate-500 block">Cor: ${escapeHtml(item.cor || "Padrão")}</span>
-          <span class="text-[10px] ${assignedUnit ? "text-emerald-700" : "text-amber-700"} block">${assignedUnit ? (assignedUnit.status === "Entregue" ? "Baixa do estoque registrada" : `Reservada no estoque · ${escapeHtml(assignedUnit.status)}`) : "Aguardando moto recebida no estoque"}</span>
-          <input type="hidden" class="entrega-unit-id" value="${escapeHtml(assignedUnit?.id || "")}">
+          <label class="mt-1 block text-[10px] font-bold text-slate-600">Escolher unidade do estoque</label>
+          <select class="entrega-unit-select mt-1 w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800"
+            data-previous-unit-id="${escapeHtml(selectedUnit?.id || "")}"
+            onchange="updateEntregaUnitSelection(this)" ${order.entrega.status === "Entregue" ? "disabled" : ""}>
+            <option value="">${unitOptions.length ? "Selecione uma moto recebida" : "Nenhuma moto recebida disponível"}</option>
+            ${unitOptions.map(unit => {
+              const details = [
+                unit.chassi ? `Chassi ...${String(unit.chassi).slice(-5)}` : "",
+                unit.placa ? `Placa ${unit.placa}` : "",
+                unit.cor || ""
+              ].filter(Boolean).join(" · ");
+              return `<option value="${escapeHtml(unit.id)}" ${selectedUnit?.id === unit.id ? "selected" : ""}>${escapeHtml(details || `${unit.modelo} · ${unit.status}`)}</option>`;
+            }).join("")}
+          </select>
+          <span class="entrega-unit-status text-[10px] ${selectedUnit ? "text-emerald-700" : "text-amber-700"} block mt-1">${selectedUnit ? (selectedUnit.status === "Entregue" ? "Baixa do estoque registrada" : `Reservada no estoque · ${escapeHtml(selectedUnit.status)}`) : "Aguardando seleção de uma moto recebida"}</span>
+          <input type="hidden" class="entrega-unit-id" value="${escapeHtml(selectedUnit?.id || "")}">
+          <input type="hidden" class="entrega-unit-modelo-id" value="${escapeHtml(item.id || "")}">
           <input type="hidden" class="entrega-unit-modelo" value="${escapeHtml(item.nome || item.modelo)}">
           <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(item.cor || "Padrão")}">
         </div>
         <div class="sm:col-span-3">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">5 últimos nº Chassi</label>
-          <input type="text" maxlength="5" placeholder="Ex: 12345" value="${escapeHtml(assignedUnit ? String(assignedUnit.chassi || "").slice(-5) : (prev.chassi5 || fallbackChassi))}" ${assignedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-chassi w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
+          <input type="text" maxlength="5" placeholder="Ex: 12345" value="${escapeHtml(selectedUnit ? String(selectedUnit.chassi || "").slice(-5) : (prev.chassi5 || fallbackChassi))}" ${selectedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-chassi w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
         <div class="sm:col-span-4">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">Placa da Moto</label>
-          <input type="text" maxlength="8" placeholder="Ex: ABC1D23 (ou 0KM)" value="${escapeHtml(assignedUnit ? assignedUnit.placa : (prev.placa || fallbackPlaca))}" ${assignedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-placa w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
+          <input type="text" maxlength="8" placeholder="Ex: ABC1D23 (ou 0KM)" value="${escapeHtml(selectedUnit ? selectedUnit.placa : (prev.placa || fallbackPlaca))}" ${selectedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-placa w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
       </div>
     `;
   }).join("");
+}
+
+function updateEntregaUnitSelection(select) {
+  const row = select.closest("[data-unit-row]");
+  const selectedId = select.value;
+  const duplicate = Array.from(document.querySelectorAll("#entregaUnidadesList .entrega-unit-select"))
+    .some(other => other !== select && other.value && other.value === selectedId);
+  if (selectedId && duplicate) {
+    alert("Essa moto já foi selecionada para outra unidade deste pedido.");
+    select.value = select.dataset.previousUnitId || "";
+    return;
+  }
+
+  const unit = (state.unidades || []).find(candidate => candidate.id === selectedId);
+  row.querySelector(".entrega-unit-id").value = unit?.id || "";
+  row.querySelector(".entrega-unit-chassi").value = unit ? String(unit.chassi || "").slice(-5) : "";
+  row.querySelector(".entrega-unit-placa").value = unit?.placa || "";
+  row.querySelector(".entrega-unit-chassi").readOnly = Boolean(unit);
+  row.querySelector(".entrega-unit-placa").readOnly = Boolean(unit);
+  row.querySelector(".entrega-unit-status").textContent = unit
+    ? (unit.status === "Entregue" ? "Baixa do estoque registrada" : `Reservada no estoque · ${unit.status}`)
+    : "Aguardando seleção de uma moto recebida";
+  row.querySelector(".entrega-unit-status").className = `entrega-unit-status text-[10px] ${unit ? "text-emerald-700" : "text-amber-700"} block mt-1`;
+  select.dataset.previousUnitId = unit?.id || "";
 }
 
 function toggleEntregaExtrasSection() {
@@ -4438,6 +4540,7 @@ async function handleSaveAdminEntrega(e) {
   const unitRows = document.querySelectorAll("#entregaUnidadesList [data-unit-row]");
   const unidades = Array.from(unitRows).map(row => ({
     unitId: row.querySelector(".entrega-unit-id")?.value || "",
+    id: row.querySelector(".entrega-unit-modelo-id")?.value || "",
     modelo: row.querySelector(".entrega-unit-modelo")?.value || "",
     cor: row.querySelector(".entrega-unit-cor")?.value || "",
     chassi5: (row.querySelector(".entrega-unit-chassi")?.value || "").trim().toUpperCase(),
@@ -4481,6 +4584,13 @@ async function handleSaveAdminEntrega(e) {
     extrasDia: validExtras,
     observacoes
   };
+
+  try {
+    validateDeliveryUnitSelections(order, unidades, previousOrder.entrega.status === "Entregue");
+  } catch (error) {
+    alert(error.message);
+    return;
+  }
 
   order.totalUnits = order.itens.reduce((total, item) => total + (Number(item.quantidade) || 0), 0)
     + validExtras.reduce((total, item) => total + (Number(item.quantidade) || 0), 0);

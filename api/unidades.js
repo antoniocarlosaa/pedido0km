@@ -20,7 +20,7 @@ function pruneAttempts(store, cutoff) {
 function getConfig() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("A integração segura de unidades não está configurada no servidor.");
+  if (!url || !key) throw new Error("Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nas variáveis de ambiente do servidor.");
   return { url: url.replace(/\/$/, ""), key };
 }
 
@@ -344,6 +344,9 @@ module.exports = async function handler(req, res) {
     return send(res, 405, { error: "Método não permitido." });
   } catch (error) {
     console.error("API de unidades:", error);
-    return send(res, 500, { error: error.message || "Erro interno ao processar a solicitação." });
+    const configurationMissing = error.message && error.message.startsWith("Configure SUPABASE_URL");
+    return send(res, configurationMissing ? 503 : 500, {
+      error: error.message || "Erro interno ao processar a solicitação."
+    });
   }
 };
