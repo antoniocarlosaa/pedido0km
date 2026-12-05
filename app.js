@@ -2098,6 +2098,10 @@ async function handlePublicDocumentSearch(event) {
       result.innerHTML = `<p class="text-sm text-amber-700">Não encontramos documentos para esse identificador.</p>`;
       return;
     }
+    if (response.status === 400) {
+      result.innerHTML = `<p class="text-sm text-amber-700">${escapeHtml(await responseErrorMessage(response))}</p>`;
+      return;
+    }
     if (!response.ok) throw new Error(await responseErrorMessage(response));
     const { moto, documentos } = await response.json();
     result.innerHTML = `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">

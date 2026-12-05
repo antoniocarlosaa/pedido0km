@@ -215,10 +215,10 @@
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 class="text-sm font-bold text-slate-900">Consulta de documentos da moto</h2>
-          <p class="text-xs text-slate-500 mt-1">Pesquise pela placa ou pelos últimos 5 caracteres do chassi. Nenhum dado pessoal ou comercial será exibido.</p>
+          <p class="text-xs text-slate-500 mt-1">Pesquise pela placa, pelo chassi completo ou pelos últimos 5 caracteres do chassi. Nenhum dado pessoal ou comercial será exibido.</p>
         </div>
         <form id="formConsultaDocumentos" class="flex flex-col sm:flex-row gap-2 w-full sm:max-w-xl">
-          <input id="consultaDocumentoIdentificador" required maxlength="20" autocomplete="off" placeholder="Placa ou últimos 5 caracteres do chassi" class="min-w-0 flex-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-red-500">
+          <input id="consultaDocumentoIdentificador" required maxlength="40" autocomplete="off" placeholder="Placa, chassi completo ou últimos 5 caracteres" class="min-w-0 flex-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-red-500">
           <button type="submit" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl">Consultar documentos</button>
         </form>
       </div>

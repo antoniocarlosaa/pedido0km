@@ -165,8 +165,10 @@ async function searchDocuments(req, res, config) {
     filter = `placa=eq.${encodeURIComponent(normalized)}`;
   } else if (/^[A-Z0-9]{5}$/.test(normalized)) {
     filter = `chassi_ultimos5=eq.${encodeURIComponent(normalized)}`;
+  } else if (/^[A-Z0-9]{6,40}$/.test(normalized)) {
+    filter = `chassi=eq.${encodeURIComponent(normalized)}`;
   } else {
-    return send(res, 400, { error: "Informe uma placa válida ou exatamente os últimos 5 caracteres do chassi." });
+    return send(res, 400, { error: "Informe uma placa válida, o chassi completo ou exatamente os últimos 5 caracteres do chassi." });
   }
   const rows = await databaseRequest(
     `unidades_motos?select=modelo,cor,ano,nota_fiscal_path,crlv_path&${filter}&limit=2`,

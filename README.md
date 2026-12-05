@@ -117,7 +117,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
 - Anexos de NF e CRLV em PDF ou imagem, código lido, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
 - Relatórios incluem lista de entregas com data, modelo, placa, cliente/loja e código do pedido, além de exportação CSV.
 - Indicadores de estoque/documentos e pedidos recebidos. O cadastro detalhado fica fora do catálogo público.
-- Consulta pública por placa ou pelos últimos 5 caracteres do chassi. Ela não retorna comprador, loja, valores ou outros dados comerciais; os documentos são servidos por links assinados com validade de 5 minutos.
+- Consulta pública por placa, chassi completo ou pelos últimos 5 caracteres do chassi. Ela não retorna comprador, loja, valores ou outros dados comerciais; os documentos são servidos por links assinados com validade de 5 minutos.
 - Os backups JSON incluem também os registros locais das unidades. No modo local, anexos ficam no armazenamento local do navegador; para compartilhar os dados entre usuários, configure o backend em nuvem.
 
 ---
