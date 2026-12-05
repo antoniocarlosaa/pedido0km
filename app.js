@@ -2697,13 +2697,16 @@ function getOrderDemandSlots(order) {
 }
 
 function unitMatchesOrderItem(unit, item) {
+  const inventoryModel = normalizeInventoryText(unit.modelo);
+  const requestedModel = normalizeInventoryText(item.nome);
   const modelMatches = (unit.modeloId && item.id && unit.modeloId === item.id)
-    || normalizeInventoryText(unit.modelo) === normalizeInventoryText(item.nome);
+    || (requestedModel && (inventoryModel === requestedModel || inventoryModel.includes(requestedModel)));
   if (!modelMatches) return false;
 
   const requestedColor = normalizeInventoryText(item.cor);
   if (!requestedColor || ["padrao", "qualquer", "variada"].includes(requestedColor)) return true;
-  return requestedColor === normalizeInventoryText(unit.cor);
+  const inventoryColor = normalizeInventoryText(unit.cor);
+  return inventoryColor === requestedColor || inventoryColor.includes(requestedColor);
 }
 
 function getDeliveryUnitOptions(order, item, rowIndex, currentUnitId) {
