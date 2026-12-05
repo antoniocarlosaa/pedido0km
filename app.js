@@ -1350,7 +1350,7 @@ function unitStatusCount(status) {
   return state.unidades.filter(unit => unit.status === status).length;
 }
 
-const RESERVABLE_UNIT_STATUSES = new Set(["Recebida", "Disponível"]);
+const RESERVABLE_UNIT_STATUSES = new Set(["Comprada", "Recebida", "Disponível"]);
 
 function isReservableUnit(unit) {
   return RESERVABLE_UNIT_STATUSES.has(unit.status);
@@ -3438,7 +3438,7 @@ function configureAdminOrderForm(tipoRegistro) {
     ? "Motos da Venda (Modelo, Cor e Quantidade)"
     : "Motos do Pedido (Modelo, Cor e Quantidade)";
   document.getElementById("adminOrderItemsDescription").textContent = isDirectSale
-    ? "Selecione apenas motos recebidas e disponíveis no estoque."
+    ? "Selecione motos cadastradas como Comprada, Recebida ou Disponível e livres no estoque."
     : "Adicione um ou mais modelos e cores para este pedido.";
   document.getElementById("btnSubmitAdminOrder").textContent = isDirectSale
     ? "Registrar Venda e Baixar Estoque"
@@ -3522,7 +3522,7 @@ function changeAdminOrderCustomerType(type) {
 function addAdminOrderItemRow() {
   if (document.getElementById("adminOrderTipoRegistro").value === "venda_direta"
     && getAvailableDirectSaleModels().length === 0) {
-    showToast("Não há motos recebidas e disponíveis no estoque para venda direta.");
+    showToast("Não há motos disponíveis no estoque para venda direta.");
     return;
   }
   adminOrderDraftItems.push(createEmptyOrderItemDraft());
@@ -3623,7 +3623,7 @@ function renderAdminOrderItemRows() {
   if (!container) return;
   const isDirectSale = document.getElementById("adminOrderTipoRegistro").value === "venda_direta";
   if (isDirectSale && !adminOrderDraftItems.length) {
-    container.innerHTML = `<p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Não há motos recebidas e disponíveis no estoque para registrar uma venda direta.</p>`;
+    container.innerHTML = `<p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Não há motos disponíveis no estoque para registrar uma venda direta.</p>`;
     updateAdminOrderTotalsPreview();
     return;
   }
@@ -4025,7 +4025,7 @@ function renderSalesOrderUnitPicker(order) {
       ? state.unidades.find(unit => unit.id === allocation.unitId)
       : null;
     const options = getDeliveryUnitOptions(order, item, index, currentUnit?.id || "");
-    return { item, index, allocation, currentUnit, options };
+    return { item, index, currentUnit, options };
   });
   const hasAvailableUnit = rows.some(row => row.options.length > 0);
 
@@ -4036,14 +4036,14 @@ function renderSalesOrderUnitPicker(order) {
         <p class="text-[10px] text-slate-600 mt-0.5">Selecione o chassi/placa de cada unidade e salve antes de marcar como entregue.</p>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        ${rows.map(({ item, index, allocation, currentUnit, options }) => `
+        ${rows.map(({ item, index, currentUnit, options }) => `
           <label class="block text-[10px] font-semibold text-slate-700">
             ${escapeHtml(item.nome || item.modelo)} · ${escapeHtml(item.cor || "Padrão")} · Moto ${index + 1}
             <select class="sales-order-unit-select mt-1 w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-800"
               data-order-id="${escapeHtml(order.id)}"
               data-previous-unit-id="${escapeHtml(currentUnit?.id || "")}"
               onchange="updateSalesOrderUnitSelection(this)">
-              <option value="">${options.length ? "Selecione chassi / placa" : "Nenhuma unidade recebida disponível"}</option>
+              <option value="">${options.length ? "Selecione chassi / placa" : "Nenhuma unidade disponível"}</option>
               ${options.map(unit => {
                 const details = [
                   unit.chassi ? `Chassi ...${String(unit.chassi).slice(-5)}` : "",
@@ -4056,7 +4056,7 @@ function renderSalesOrderUnitPicker(order) {
           </label>
         `).join("")}
       </div>
-      ${!hasAvailableUnit ? `<p class="text-[10px] text-amber-800">Nenhuma moto compatível está livre. Confira modelo, cor e status Recebida/Disponível em Compras, ou libere uma unidade vinculada a outro pedido.</p>` : ""}
+      ${!hasAvailableUnit ? `<p class="text-[10px] text-amber-800">Nenhuma moto compatível está livre. Confira modelo e cor em Compras, ou libere uma unidade vinculada a outro pedido.</p>` : ""}
       <button type="button" onclick="saveSalesOrderUnitSelections('${escapeHtml(order.id)}')"
         ${hasAvailableUnit ? "" : "disabled"}
         class="px-3 py-2 ${hasAvailableUnit ? "bg-blue-700 hover:bg-blue-800" : "bg-slate-300 cursor-not-allowed"} text-white text-[11px] font-bold rounded-lg">
@@ -4176,7 +4176,7 @@ function renderAdminEntregas() {
       <div class="bg-white p-10 text-center rounded-2xl border border-slate-200">
         <i data-lucide="truck" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
         <h4 class="text-sm font-bold text-slate-700">Nenhuma entrega encontrada</h4>
-        <p class="text-xs text-slate-400 mt-1">Os pedidos aparecem aqui e aguardam motos recebidas para serem entregues.</p>
+        <p class="text-xs text-slate-400 mt-1">Os pedidos aparecem aqui e aguardam motos cadastradas no estoque para serem entregues.</p>
       </div>
     `;
     lucide.createIcons();
@@ -4467,7 +4467,7 @@ function renderEntregaUnidadesRows(order) {
           <select class="entrega-unit-select mt-1 w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800"
             data-previous-unit-id="${escapeHtml(selectedUnit?.id || "")}"
             onchange="updateEntregaUnitSelection(this)" ${order.entrega.status === "Entregue" ? "disabled" : ""}>
-            <option value="">${unitOptions.length ? "Selecione uma moto recebida" : "Nenhuma moto recebida disponível"}</option>
+            <option value="">${unitOptions.length ? "Selecione uma moto do estoque" : "Nenhuma moto disponível"}</option>
             ${unitOptions.map(unit => {
               const details = [
                 unit.chassi ? `Chassi ...${String(unit.chassi).slice(-5)}` : "",
@@ -4515,7 +4515,7 @@ function updateEntregaUnitSelection(select) {
   row.querySelector(".entrega-unit-placa").readOnly = Boolean(unit);
   row.querySelector(".entrega-unit-status").textContent = unit
     ? (unit.status === "Entregue" ? "Baixa do estoque registrada" : `Reservada no estoque · ${unit.status}`)
-    : "Aguardando seleção de uma moto recebida";
+    : "Aguardando seleção de uma moto do estoque";
   row.querySelector(".entrega-unit-status").className = `entrega-unit-status text-[10px] ${unit ? "text-emerald-700" : "text-amber-700"} block mt-1`;
   select.dataset.previousUnitId = unit?.id || "";
 }
