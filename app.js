@@ -4014,6 +4014,111 @@ async function handleSaveAdminOrder(e) {
 // ============================================================================
 // ÁREA DE ENTREGAS (CHASSI, PLACA, LOJA COMPRADA, DATAS E CONFERÊNCIA NO DIA)
 // ============================================================================
+function renderSalesOrderUnitPicker(order) {
+  if (order.entrega.status === "Entregue") return "";
+  const slots = getOrderDemandSlots(order);
+  if (!slots.length) return "";
+
+  const rows = slots.map((item, index) => {
+    const allocation = order.entrega.unidades[index] || {};
+    const currentUnit = allocation.unitId
+      ? state.unidades.find(unit => unit.id === allocation.unitId)
+      : null;
+    const options = getDeliveryUnitOptions(order, item, index, currentUnit?.id || "");
+    return { item, index, allocation, currentUnit, options };
+  });
+  const hasAvailableUnit = rows.some(row => row.options.length > 0);
+
+  return `
+    <div class="rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2" data-sales-order-id="${escapeHtml(order.id)}">
+      <div>
+        <h4 class="text-xs font-bold text-slate-800">Escolher moto(s) do estoque para este cliente</h4>
+        <p class="text-[10px] text-slate-600 mt-0.5">Selecione o chassi/placa de cada unidade e salve antes de marcar como entregue.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        ${rows.map(({ item, index, allocation, currentUnit, options }) => `
+          <label class="block text-[10px] font-semibold text-slate-700">
+            ${escapeHtml(item.nome || item.modelo)} · ${escapeHtml(item.cor || "Padrão")} · Moto ${index + 1}
+            <select class="sales-order-unit-select mt-1 w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-800"
+              data-order-id="${escapeHtml(order.id)}"
+              data-previous-unit-id="${escapeHtml(currentUnit?.id || "")}"
+              onchange="updateSalesOrderUnitSelection(this)">
+              <option value="">${options.length ? "Selecione chassi / placa" : "Nenhuma unidade recebida disponível"}</option>
+              ${options.map(unit => {
+                const details = [
+                  unit.chassi ? `Chassi ...${String(unit.chassi).slice(-5)}` : "",
+                  unit.placa ? `Placa ${unit.placa}` : "",
+                  unit.status
+                ].filter(Boolean).join(" · ");
+                return `<option value="${escapeHtml(unit.id)}" ${currentUnit?.id === unit.id ? "selected" : ""}>${escapeHtml(details || unit.modelo)}</option>`;
+              }).join("")}
+            </select>
+          </label>
+        `).join("")}
+      </div>
+      ${!hasAvailableUnit ? `<p class="text-[10px] text-amber-800">Nenhuma moto compatível está livre. Confira modelo, cor e status Recebida/Disponível em Compras, ou libere uma unidade vinculada a outro pedido.</p>` : ""}
+      <button type="button" onclick="saveSalesOrderUnitSelections('${escapeHtml(order.id)}')"
+        ${hasAvailableUnit ? "" : "disabled"}
+        class="px-3 py-2 ${hasAvailableUnit ? "bg-blue-700 hover:bg-blue-800" : "bg-slate-300 cursor-not-allowed"} text-white text-[11px] font-bold rounded-lg">
+        Salvar moto(s) selecionada(s)
+      </button>
+    </div>
+  `;
+}
+
+function updateSalesOrderUnitSelection(select) {
+  const orderId = select.dataset.orderId;
+  const selectedId = select.value;
+  const duplicate = Array.from(document.querySelectorAll(".sales-order-unit-select"))
+    .some(other => other !== select && other.dataset.orderId === orderId
+      && other.value && other.value === selectedId);
+  if (selectedId && duplicate) {
+    alert("Essa moto já foi selecionada para outra unidade deste pedido.");
+    select.value = select.dataset.previousUnitId || "";
+    return;
+  }
+  select.dataset.previousUnitId = selectedId;
+}
+
+async function saveSalesOrderUnitSelections(orderId) {
+  if (!(await inventorySyncPromise)) {
+    alert("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
+
+  const orderIndex = state.orders.findIndex(order => order.id === orderId);
+  if (orderIndex < 0) return;
+  const order = normalizeOrder(state.orders[orderIndex]);
+  const selects = Array.from(document.querySelectorAll(".sales-order-unit-select"))
+    .filter(select => select.dataset.orderId === orderId);
+  const slots = getOrderDemandSlots(order);
+  const allocations = slots.map((item, index) => {
+    const unit = state.unidades.find(candidate => candidate.id === selects[index]?.value);
+    return {
+      unitId: unit?.id || "",
+      id: item.id || "",
+      modelo: item.nome || item.modelo || "",
+      cor: item.cor || "Padrão",
+      chassi5: unit ? String(unit.chassi || "").slice(-5) : "",
+      placa: unit?.placa || ""
+    };
+  });
+
+  try {
+    validateDeliveryUnitSelections(order, allocations, false);
+    order.entrega.unidades = allocations;
+    order.entrega.chassiUltimos5 = allocations.map(unit => unit.chassi5).filter(Boolean).join(", ");
+    order.entrega.placa = allocations.map(unit => unit.placa).filter(Boolean).join(", ");
+    state.orders[orderIndex] = order;
+    Storage.saveOrders(state.orders);
+    await reconcileInventoryReservations();
+    showToast(`Motos do pedido #${orderId} vinculadas ao estoque.`);
+  } catch (error) {
+    console.error("Erro ao vincular motos ao pedido:", error);
+    alert(error.message || "Não foi possível salvar as motos selecionadas.");
+  }
+}
+
 function renderAdminEntregas() {
   const container = document.getElementById("adminEntregasContainer");
   if (!container) return;
@@ -4131,6 +4236,8 @@ function renderAdminEntregas() {
             </span>
           `).join("")}
         </div>
+
+        ${renderSalesOrderUnitPicker(order)}
 
         <!-- Dados de Compra, Datas, Chassi e Placa -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
