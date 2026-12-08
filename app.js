@@ -1604,9 +1604,9 @@ function renderAdminUnidades() {
           ${history}
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" data-unit-id="${escapeHtml(unit.id)}" class="btnEditUnidade px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold">Editar / movimentar</button>
-          <button type="button" data-unit-id="${escapeHtml(unit.id)}" ${canDelete ? "" : "disabled"} title="${canDelete ? "Excluir veículo" : "Veículos vinculados a pedidos ou já vendidos/entregues não podem ser excluídos"}" aria-label="Excluir ${escapeHtml(unit.modelo || "veículo")}" class="btnDeleteUnidade p-2 rounded-lg ${canDelete ? "bg-red-50 hover:bg-red-100 text-red-600" : "bg-slate-100 text-slate-400 cursor-not-allowed"}">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <button type="button" data-unit-id="${escapeHtml(unit.id)}" class="btnEditUnidade px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold">Editar veículo</button>
+          <button type="button" data-unit-id="${escapeHtml(unit.id)}" ${canDelete ? "" : "disabled"} title="${canDelete ? "Excluir veículo" : "Veículos vinculados a pedidos ou já vendidos/entregues não podem ser excluídos"}" aria-label="Excluir ${escapeHtml(unit.modelo || "veículo")}" class="btnDeleteUnidade px-2.5 py-2 inline-flex items-center gap-1.5 rounded-lg text-xs font-bold ${canDelete ? "bg-red-50 hover:bg-red-100 text-red-600" : "bg-slate-100 text-slate-400 cursor-not-allowed"}">
+            <i data-lucide="trash-2" class="w-4 h-4"></i><span>Excluir</span>
           </button>
         </div>
       </div>
@@ -2798,6 +2798,18 @@ function getOrderAllItems(order) {
   ];
 }
 
+function getOrderItemColorLabel(order, itemIndex, item) {
+  if (item.cor) return item.cor;
+  const items = getOrderAllItems(order);
+  const start = items.slice(0, itemIndex).reduce((total, previous) => total + (Number(previous.quantidade) || 0), 0);
+  const allocations = (order.entrega?.unidades || []).slice(start, start + (Number(item.quantidade) || 0));
+  const colors = Array.from(new Set(allocations.map(allocation => {
+    const unit = (state.unidades || []).find(candidate => candidate.id === allocation.unitId);
+    return allocation.cor || unit?.cor || "";
+  }).filter(Boolean)));
+  return colors.join(", ") || "Definida na compra";
+}
+
 function getOrderDemandSlots(order) {
   return getOrderAllItems(order).flatMap(item =>
     Array.from({ length: Math.max(0, Number(item.quantidade) || 0) }, () => item)
@@ -2997,7 +3009,7 @@ async function reconcileInventoryReservations() {
         ...previous,
         unitId: unit.id,
         modelo: item.nome || previous.modelo || "",
-        cor: item.cor || previous.cor || "",
+        cor: item.cor || unit.cor || previous.cor || "",
         chassi5: String(unit.chassi || "").slice(-5),
         placa: unit.placa || ""
       };
@@ -3030,7 +3042,7 @@ async function reconcileInventoryReservations() {
         ...previous,
         unitId: unit?.id || "",
         modelo: item.nome || previous.modelo || "",
-        cor: item.cor || previous.cor || "",
+        cor: item.cor || unit?.cor || previous.cor || "",
         chassi5: unit
           ? String(unit.chassi || "").slice(-5)
           : (previous.unitId ? "" : (previous.chassi5 || "")),
@@ -3370,18 +3382,24 @@ function renderAdminPedidos() {
         <div class="space-y-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Motos do Pedido (${totalUn} un.):</span>
           <div class="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
-            ${allItems.map(it => `
+            ${allItems.map((it, itemIndex) => `
               <div class="p-2.5 bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="font-bold text-slate-900">${it.quantidade}x</span>
                   <span class="font-medium text-slate-800">${escapeHtml(it.nome)}</span>
-                  <span class="text-slate-500">(${escapeHtml(it.cor || "Padrão")})</span>
+                  <span class="text-slate-500">(${escapeHtml(getOrderItemColorLabel(order, itemIndex, it))})</span>
                   ${it.isExtra ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">Extra no dia</span>` : ""}
                 </div>
                 <div class="text-right">
                   <span class="text-slate-500 font-mono">${formatMoney(it.precoUnitario)} un.</span>
                   <span class="font-bold text-red-600 font-mono ml-2">= ${formatMoney(it.quantidade * it.precoUnitario)}</span>
                 </div>
+                ${!it.isExtra ? `
+                  <div class="flex items-center gap-1">
+                    <button type="button" onclick="editAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[10px] font-bold">Editar veículo</button>
+                    <button type="button" onclick="deleteAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded-md text-[10px] font-bold">Excluir 1 unidade</button>
+                  </div>
+                ` : ""}
               </div>
             `).join("")}
           </div>
@@ -3431,6 +3449,53 @@ function renderAdminPedidos() {
   }).join("");
 
   lucide.createIcons();
+}
+
+function editAdminOrderVehicle(orderId, itemIndex) {
+  const order = state.orders.find(candidate => candidate.id === orderId);
+  if (!order || order.entrega?.status === "Entregue") return;
+  openAdminOrderModal(orderId);
+  requestAnimationFrame(() => {
+    const row = document.querySelector(`#adminOrderItemsList [data-order-item-index="${itemIndex}"]`);
+    row?.scrollIntoView({ behavior: "smooth", block: "center" });
+    row?.querySelectorAll("select")[1]?.focus();
+  });
+}
+
+async function deleteAdminOrderVehicle(orderId, itemIndex) {
+  if (!(await inventorySyncPromise)) {
+    showToast("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    return;
+  }
+  const orderIndex = state.orders.findIndex(candidate => candidate.id === orderId);
+  if (orderIndex < 0) return;
+  const order = normalizeOrder(state.orders[orderIndex]);
+  const item = order.itens[itemIndex];
+  if (!item || order.entrega.status === "Entregue") {
+    showToast("Não é possível excluir uma unidade de um pedido já entregue.");
+    return;
+  }
+  if (!confirm(`Excluir 1 unidade de ${item.nome} (${item.cor || "cor definida na compra"}) do pedido #${order.id}?`)) return;
+
+  if (item.quantidade > 1) item.quantidade--;
+  else order.itens.splice(itemIndex, 1);
+  order.totalUnits = getOrderCombinedUnits(order);
+  order.totalValor = getOrderCombinedValor(order);
+  if (order.totalUnits === 0) order.status = "Cancelado";
+  state.orders[orderIndex] = order;
+  Storage.saveOrders(state.orders);
+
+  try {
+    if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(order, false);
+    await reconcileInventoryReservations();
+    renderAdminRelatorios();
+    showToast(order.totalUnits === 0
+      ? `O pedido #${order.id} ficou sem veículos e foi cancelado.`
+      : `Uma unidade de ${item.nome} foi removida do pedido #${order.id}.`);
+  } catch (error) {
+    console.error("Erro ao excluir unidade do pedido:", error);
+    showToast(`A unidade foi removida localmente, mas não foi possível sincronizar: ${error.message || "erro inesperado."}`);
+  }
 }
 
 async function updateOrderStatus(orderId, newStatus) {
@@ -3576,8 +3641,8 @@ function configureAdminOrderForm(tipoRegistro) {
     ? "Motos da Venda (Modelo, Cor e Quantidade)"
     : "Motos do Pedido (Modelo, Cor e Quantidade)";
   document.getElementById("adminOrderItemsDescription").textContent = isDirectSale
-    ? "Selecione motos cadastradas como Comprada, Recebida ou Disponível e livres no estoque."
-    : "Adicione um ou mais modelos e cores para este pedido.";
+    ? "Selecione cores cadastradas em Compras e motos livres no estoque."
+    : "A cor vem das compras; se ainda não houver unidade, será definida quando o veículo entrar no estoque.";
   document.getElementById("btnSubmitAdminOrder").textContent = isDirectSale
     ? "Registrar Venda e Baixar Estoque"
     : "Salvar Pedido (e Enviar para Entregas)";
@@ -3590,30 +3655,47 @@ function closeAdminOrderModal() {
   modal.classList.remove("flex");
 }
 
-function createEmptyOrderItemDraft() {
-  const isDirectSale = document.getElementById("adminOrderTipoRegistro")?.value === "venda_direta";
+function createEmptyOrderItemDraft(forceDirectSale = false) {
+  const isDirectSale = forceDirectSale || document.getElementById("adminOrderTipoRegistro")?.value === "venda_direta";
   const firstMoto = isDirectSale
     ? getAvailableDirectSaleModels()[0]
     : state.motos && state.motos[0];
   const type = document.getElementById("adminOrderTipoCliente")?.value || "lojista";
-  const firstStockUnit = isDirectSale && firstMoto
-    ? (state.unidades || []).find(unit => isReservableUnit(unit)
-      && !unit.pedidoCodigo
-      && ((unit.modeloId && unit.modeloId === firstMoto.id)
-        || normalizeInventoryText(unit.modelo) === normalizeInventoryText(firstMoto.nome)))
+  const firstStockUnit = firstMoto
+    ? (state.unidades || []).find(unit =>
+        (!isDirectSale || (isReservableUnit(unit) && !unit.pedidoCodigo))
+        && ((unit.modeloId && unit.modeloId === firstMoto.id)
+          || normalizeInventoryText(unit.modelo) === normalizeInventoryText(firstMoto.nome)))
     : null;
   return {
     id: firstMoto ? firstMoto.id : "",
     nome: firstMoto ? firstMoto.nome : "",
-    cor: firstStockUnit
-      ? firstStockUnit.cor || "Padrão"
-      : (firstMoto && firstMoto.cores && firstMoto.cores[0] ? firstMoto.cores[0] : "Padrão"),
+    cor: firstStockUnit?.cor || "",
     ano: firstMoto ? firstMoto.ano : "2025/2025",
     quantidade: 1,
     precoUnitario: firstMoto ? getAdminOrderReferencePrice(firstMoto.id, type) : 0,
     precoParaFaturar: firstMoto ? Number(firstMoto.precoParaFaturar) : null,
     foto: firstMoto && firstMoto.photos && firstMoto.photos[0] ? firstMoto.photos[0] : ""
   };
+}
+
+function getPurchaseColorsForModel(model, availableOnly = false) {
+  if (!model) return [];
+  const colors = (state.unidades || [])
+    .filter(unit =>
+      (!unit.modeloId || unit.modeloId === model.id)
+      && (unit.modeloId === model.id || normalizeInventoryText(unit.modelo) === normalizeInventoryText(model.nome))
+      && (!availableOnly || (isReservableUnit(unit) && !unit.pedidoCodigo))
+    )
+    .map(unit => unit.cor)
+    .filter(Boolean);
+  return Array.from(new Map(colors.map(color => [normalizeInventoryText(color), color])).values());
+}
+
+function getCanonicalOrderColor(item, colors) {
+  if (!item.cor) return "";
+  const selected = colors.find(color => normalizeInventoryText(color) === normalizeInventoryText(item.cor));
+  return selected || "";
 }
 
 function getAvailableDirectSaleModels() {
@@ -3691,17 +3773,8 @@ function updateAdminOrderItemField(index, field, value) {
       row.precoParaFaturar = Number(found.precoParaFaturar) || null;
       row.foto = (found.photos && found.photos[0]) ? found.photos[0] : "";
       const isDirectSale = document.getElementById("adminOrderTipoRegistro").value === "venda_direta";
-      const firstStockUnit = isDirectSale
-        ? (state.unidades || []).find(unit => isReservableUnit(unit)
-          && !unit.pedidoCodigo
-          && ((unit.modeloId && unit.modeloId === found.id)
-            || normalizeInventoryText(unit.modelo) === normalizeInventoryText(found.nome)))
-        : null;
-      if (isDirectSale && firstStockUnit) {
-        row.cor = firstStockUnit.cor || "Padrão";
-      } else if (found.cores && found.cores.length > 0 && !found.cores.includes(row.cor)) {
-        row.cor = found.cores[0];
-      }
+      const colors = getPurchaseColorsForModel(found, isDirectSale && !document.getElementById("adminOrderEditId").value);
+      row.cor = colors[0] || "";
     } else if (value === "__custom__") {
       row.id = "";
       row.nome = "";
@@ -3715,6 +3788,12 @@ function updateAdminOrderItemField(index, field, value) {
     row.quantidade = Math.max(1, parseInt(value, 10) || 1);
   } else if (field === "precoUnitario") {
     row.precoUnitario = Math.max(0, parseFloat(value) || 0);
+  } else if (field === "cor") {
+    const model = state.motos.find(candidate => candidate.id === row.id || candidate.nome === row.nome);
+    const isDirectSale = document.getElementById("adminOrderTipoRegistro").value === "venda_direta";
+    const isEditing = Boolean(document.getElementById("adminOrderEditId").value);
+    const colors = getPurchaseColorsForModel(model, isDirectSale && !isEditing);
+    row.cor = colors.find(color => normalizeInventoryText(color) === normalizeInventoryText(value)) || "";
   } else {
     row[field] = value;
   }
@@ -3771,21 +3850,11 @@ function renderAdminOrderItemRows() {
     const isCustom = !matchedMoto;
     const isEditing = Boolean(document.getElementById("adminOrderEditId").value);
     const availableModels = isDirectSale && !isEditing ? getAvailableDirectSaleModels() : state.motos;
-    const colorOptions = matchedMoto
-      ? Array.from(new Set([
-          ...(Array.isArray(matchedMoto.cores) ? matchedMoto.cores : []),
-          ...(isDirectSale
-            ? (state.unidades || [])
-                .filter(unit => isReservableUnit(unit) && !unit.pedidoCodigo
-                  && ((unit.modeloId && unit.modeloId === matchedMoto.id)
-                    || normalizeInventoryText(unit.modelo) === normalizeInventoryText(matchedMoto.nome)))
-                .map(unit => unit.cor)
-            : [])
-        ].filter(Boolean)))
-      : [];
+    const colorOptions = getPurchaseColorsForModel(matchedMoto, isDirectSale && !isEditing);
+    item.cor = getCanonicalOrderColor(item, colorOptions);
 
     return `
-      <div class="bg-white p-3 rounded-xl border border-slate-200 space-y-2.5">
+      <div data-order-item-index="${idx}" class="bg-white p-3 rounded-xl border border-slate-200 space-y-2.5">
         <div class="flex items-center justify-between">
           <span class="text-[11px] font-bold text-slate-600 uppercase">Modelo #${idx + 1}</span>
           <button type="button" onclick="removeAdminOrderItemRow(${idx})" class="text-slate-400 hover:text-red-600 text-xs flex items-center gap-1">
@@ -3804,11 +3873,11 @@ function renderAdminOrderItemRows() {
             ` : ""}
           </div>
           <div class="sm:col-span-3">
-            <label class="block text-[10px] font-bold text-slate-500 mb-1">Cor *</label>
-            <input type="text" required list="orderColors-${idx}" value="${escapeHtml(item.cor)}" oninput="updateAdminOrderItemField(${idx}, 'cor', this.value)" placeholder="Ex: Vermelha" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800">
-            <datalist id="orderColors-${idx}">
-              ${colorOptions.map(c => `<option value="${escapeHtml(c)}">`).join("")}
-            </datalist>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Cor cadastrada em Compras</label>
+            <select onchange="updateAdminOrderItemField(${idx}, 'cor', this.value)" ${colorOptions.length ? "" : "disabled"} class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 disabled:text-slate-400">
+              <option value="">${colorOptions.length ? (isDirectSale ? "Selecione uma cor comprada" : "Automática conforme a compra") : "Será definida ao cadastrar a compra"}</option>
+              ${colorOptions.map(color => `<option value="${escapeHtml(color)}" ${normalizeInventoryText(color) === normalizeInventoryText(item.cor) ? "selected" : ""}>${escapeHtml(color)}</option>`).join("")}
+            </select>
           </div>
           <div class="sm:col-span-2">
             <label class="block text-[10px] font-bold text-slate-500 mb-1">Qtd *</label>
@@ -3847,7 +3916,7 @@ function allocateDirectSaleUnits(items) {
         unitId: unit.id,
         id: item.id || unit.modeloId || "",
         modelo: item.nome,
-        cor: item.cor,
+        cor: item.cor || unit.cor || "",
         chassi5: String(unit.chassi || "").slice(-5),
         placa: unit.placa || ""
       });
@@ -3976,13 +4045,24 @@ async function handleSaveAdminOrder(e) {
     .map(it => ({
       id: it.id || "",
       nome: it.nome.trim(),
-      cor: (it.cor || "Padrão").trim(),
+      cor: (it.cor || "").trim(),
       ano: it.ano || "2025/2025",
       quantidade: Number(it.quantidade) || 1,
       precoUnitario: Number(it.precoUnitario) || 0,
       precoParaFaturar: it.precoParaFaturar || null,
       foto: it.foto || ""
     }));
+
+  const invalidColorItem = validItems.find(item => {
+    if (!item.cor) return false;
+    const model = state.motos.find(candidate => candidate.id === item.id || candidate.nome === item.nome);
+    const colors = getPurchaseColorsForModel(model, isDirectSale && !editId);
+    return !colors.some(color => normalizeInventoryText(color) === normalizeInventoryText(item.cor));
+  });
+  if (invalidColorItem) {
+    alert(`A cor de ${invalidColorItem.nome} precisa estar cadastrada em Compras.`);
+    return;
+  }
 
   if (validItems.length === 0) {
     alert(isDirectSale ? "Adicione pelo menos uma moto disponível em estoque." : "Adicione pelo menos uma moto válida ao pedido.");
@@ -4176,7 +4256,7 @@ function renderSalesOrderUnitPicker(order) {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         ${rows.map(({ item, index, currentUnit, options }) => `
           <label class="block text-[10px] font-semibold text-slate-700">
-            ${escapeHtml(item.nome || item.modelo)} · ${escapeHtml(item.cor || "Padrão")} · Moto ${index + 1}
+            ${escapeHtml(item.nome || item.modelo)} · ${escapeHtml(currentUnit?.cor || item.cor || "Definida na compra")} · Moto ${index + 1}
             <select class="sales-order-unit-select mt-1 w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-800"
               data-order-id="${escapeHtml(order.id)}"
               data-previous-unit-id="${escapeHtml(currentUnit?.id || "")}"
@@ -4236,7 +4316,7 @@ async function saveSalesOrderUnitSelections(orderId) {
       unitId: unit?.id || "",
       id: item.id || "",
       modelo: item.nome || item.modelo || "",
-      cor: item.cor || "Padrão",
+      cor: item.cor || unit?.cor || "",
       chassi5: unit ? String(unit.chassi || "").slice(-5) : "",
       placa: unit?.placa || ""
     };
@@ -4370,9 +4450,13 @@ function renderAdminEntregas() {
         <!-- Motos e Quantidades -->
         <div class="flex flex-wrap gap-1.5 text-xs">
           <span class="font-bold text-slate-700 mr-1">${totalUn} moto(s):</span>
-          ${allItems.map(it => `
-            <span class="px-2 py-0.5 rounded-md ${it.isExtra ? "bg-blue-50 text-blue-800 border border-blue-200" : "bg-slate-100 text-slate-800"} font-medium">
-              ${it.quantidade}x ${escapeHtml(it.nome)} (${escapeHtml(it.cor || "Padrão")})${it.isExtra ? " +Extra" : ""}
+          ${allItems.map((it, itemIndex) => `
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md ${it.isExtra ? "bg-blue-50 text-blue-800 border border-blue-200" : "bg-slate-100 text-slate-800"} font-medium">
+              <span>${it.quantidade}x ${escapeHtml(it.nome)} (${escapeHtml(getOrderItemColorLabel(order, itemIndex, it))})${it.isExtra ? " +Extra" : ""}</span>
+              ${!it.isExtra ? `
+                <button type="button" onclick="editAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="rounded bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700 hover:bg-white">Editar</button>
+                <button type="button" onclick="deleteAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="rounded bg-red-50 px-1.5 py-0.5 text-[9px] font-bold text-red-700 hover:bg-red-100">Excluir 1</button>
+              ` : ""}
             </span>
           `).join("")}
         </div>
@@ -4587,7 +4671,9 @@ function openAdminEntregaModal(orderId, forceComprouMais = false) {
     </div>
     <div class="text-slate-600 mt-1">
       <strong>Motos (${normalized.totalUnits} un.):</strong>
-      ${getOrderAllItems(normalized).map(i => `${i.quantidade}x ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})${i.isExtra ? " +Extra" : ""}`).join(" • ")}
+      ${getOrderAllItems(normalized).map((item, index) =>
+        `${item.quantidade}x ${escapeHtml(item.nome)} (${escapeHtml(getOrderItemColorLabel(normalized, index, item))})${item.isExtra ? " +Extra" : ""}`
+      ).join(" • ")}
     </div>
   `;
 
@@ -4610,7 +4696,7 @@ function openAdminEntregaModal(orderId, forceComprouMais = false) {
   // Monta extras do dia
   entregaDraftExtras = (normalized.entrega.extrasDia || []).map(x => ({ ...x }));
   if (forceComprouMais && entregaDraftExtras.length === 0) {
-    entregaDraftExtras.push(createEmptyOrderItemDraft());
+    entregaDraftExtras.push(createEmptyOrderItemDraft(true));
   }
   toggleEntregaExtrasSection();
   renderEntregaExtraRows();
@@ -4651,7 +4737,7 @@ function renderEntregaUnidadesRows(order) {
         <div class="sm:col-span-5">
           <span class="text-[10px] font-bold uppercase text-slate-400 block">${item.isExtra ? "Moto extra" : `Moto #${idx + 1}`}</span>
           <span class="text-xs font-bold text-slate-800">${escapeHtml(item.nome || item.modelo)}</span>
-          <span class="text-[11px] text-slate-500 block">Cor: ${escapeHtml(item.cor || "Padrão")}</span>
+          <span class="text-[11px] text-slate-500 block">Cor: ${escapeHtml(selectedUnit?.cor || item.cor || "Definida na compra")}</span>
           <label class="mt-1 block text-[10px] font-bold text-slate-600">Escolher unidade do estoque</label>
           <select class="entrega-unit-select mt-1 w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800"
             data-previous-unit-id="${escapeHtml(selectedUnit?.id || "")}"
@@ -4670,7 +4756,7 @@ function renderEntregaUnidadesRows(order) {
           <input type="hidden" class="entrega-unit-id" value="${escapeHtml(selectedUnit?.id || "")}">
           <input type="hidden" class="entrega-unit-modelo-id" value="${escapeHtml(item.id || "")}">
           <input type="hidden" class="entrega-unit-modelo" value="${escapeHtml(item.nome || item.modelo)}">
-          <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(item.cor || "Padrão")}">
+          <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(item.cor || selectedUnit?.cor || "")}">
         </div>
         <div class="sm:col-span-3">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">5 últimos nº Chassi</label>
@@ -4698,6 +4784,7 @@ function updateEntregaUnitSelection(select) {
 
   const unit = (state.unidades || []).find(candidate => candidate.id === selectedId);
   row.querySelector(".entrega-unit-id").value = unit?.id || "";
+  row.querySelector(".entrega-unit-cor").value = unit?.cor || "";
   row.querySelector(".entrega-unit-chassi").value = unit ? String(unit.chassi || "").slice(-5) : "";
   row.querySelector(".entrega-unit-placa").value = unit?.placa || "";
   row.querySelector(".entrega-unit-chassi").readOnly = Boolean(unit);
@@ -4730,7 +4817,7 @@ function toggleEntregaExtrasSection() {
 }
 
 function addEntregaExtraRow() {
-  entregaDraftExtras.push(createEmptyOrderItemDraft());
+  entregaDraftExtras.push(createEmptyOrderItemDraft(true));
   renderEntregaExtraRows();
 }
 
@@ -4748,7 +4835,7 @@ function updateEntregaExtraField(idx, field, value) {
       row.id = found.id;
       row.nome = found.nome;
       row.precoUnitario = Number(found.precoFaturado) || 0;
-      if (found.cores && found.cores[0]) row.cor = found.cores[0];
+      row.cor = getPurchaseColorsForModel(found)[0] || "";
     } else if (value === "__custom__") {
       row.id = "";
       row.nome = "";
@@ -4760,6 +4847,11 @@ function updateEntregaExtraField(idx, field, value) {
     row.quantidade = Math.max(1, parseInt(value, 10) || 1);
   } else if (field === "precoUnitario") {
     row.precoUnitario = Math.max(0, parseFloat(value) || 0);
+  } else if (field === "cor") {
+    const model = state.motos.find(candidate => candidate.id === row.id || candidate.nome === row.nome);
+    row.cor = getPurchaseColorsForModel(model).find(color =>
+      normalizeInventoryText(color) === normalizeInventoryText(value)
+    ) || "";
   } else {
     row[field] = value;
   }
@@ -4777,6 +4869,8 @@ function renderEntregaExtraRows() {
   container.innerHTML = entregaDraftExtras.map((item, idx) => {
     const matched = state.motos.find(m => m.id === item.id || m.nome === item.nome);
     const isCustom = !matched;
+    const colorOptions = getPurchaseColorsForModel(matched);
+    item.cor = getCanonicalOrderColor(item, colorOptions);
     return `
       <div class="bg-white p-2.5 rounded-xl border border-blue-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
         <div class="sm:col-span-5">
@@ -4788,8 +4882,11 @@ function renderEntregaExtraRows() {
           ${isCustom ? `<input type="text" placeholder="Nome do modelo" value="${escapeHtml(item.nome)}" oninput="updateEntregaExtraField(${idx}, 'nome', this.value)" class="mt-1 w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs">` : ""}
         </div>
         <div class="sm:col-span-3">
-          <label class="block text-[10px] font-bold text-slate-500 mb-1">Cor</label>
-          <input type="text" value="${escapeHtml(item.cor)}" oninput="updateEntregaExtraField(${idx}, 'cor', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Cor cadastrada em Compras</label>
+          <select onchange="updateEntregaExtraField(${idx}, 'cor', this.value)" ${colorOptions.length ? "" : "disabled"} class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs disabled:text-slate-400">
+            <option value="">${colorOptions.length ? "Selecione uma cor comprada" : "Sem compra cadastrada"}</option>
+            ${colorOptions.map(color => `<option value="${escapeHtml(color)}" ${normalizeInventoryText(color) === normalizeInventoryText(item.cor) ? "selected" : ""}>${escapeHtml(color)}</option>`).join("")}
+          </select>
         </div>
         <div class="sm:col-span-2">
           <label class="block text-[10px] font-bold text-slate-500 mb-1">Qtd</label>
@@ -4850,10 +4947,25 @@ async function handleSaveAdminEntrega(e) {
     .filter(x => (x.nome || "").trim() && Number(x.quantidade) > 0).map(x => ({
         id: x.id || "",
         nome: x.nome.trim(),
-        cor: (x.cor || "Padrão").trim(),
+        cor: (x.cor || "").trim(),
         quantidade: Number(x.quantidade) || 1,
         precoUnitario: Number(x.precoUnitario) || 0
       }));
+  const invalidExtraColor = submittedExtras.find(item => {
+    if (!item.cor) return false;
+    const model = state.motos.find(candidate => candidate.id === item.id || candidate.nome === item.nome);
+    return !getPurchaseColorsForModel(model).some(color =>
+      normalizeInventoryText(color) === normalizeInventoryText(item.cor)
+    );
+  });
+  if (statusEntrega === "Comprou mais no dia" && invalidExtraColor) {
+    alert(`A cor da moto extra ${invalidExtraColor.nome} precisa estar cadastrada em Compras.`);
+    return;
+  }
+  if (statusEntrega === "Comprou mais no dia" && submittedExtras.some(item => !item.cor)) {
+    alert("Para adicionar uma moto extra, selecione uma cor de veículo já cadastrada em Compras.");
+    return;
+  }
   const validExtras = statusEntrega === "Comprou mais no dia"
     ? submittedExtras
     : (order.entrega.extrasDia || []);
