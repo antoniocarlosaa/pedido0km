@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
     -- Dados cadastrais do Lojista
     loja_nome VARCHAR(200) NOT NULL,
     responsavel_nome VARCHAR(150) DEFAULT '',
+    vendedor_nome VARCHAR(150) NOT NULL DEFAULT '',
     cnpj VARCHAR(20) DEFAULT '',
     endereco_loja TEXT DEFAULT '',
     telefone_whatsapp VARCHAR(30) DEFAULT '',
@@ -84,6 +85,9 @@ ADD COLUMN IF NOT EXISTS tipo_registro VARCHAR(20) NOT NULL DEFAULT 'pedido';
 
 ALTER TABLE public.pedidos
 ADD COLUMN IF NOT EXISTS endereco_loja TEXT DEFAULT '';
+
+ALTER TABLE public.pedidos
+ADD COLUMN IF NOT EXISTS vendedor_nome VARCHAR(150) NOT NULL DEFAULT '';
 
 -- Libera registros que estavam sob reserva, mantendo os status disponíveis para novos cadastros.
 UPDATE public.motocicletas

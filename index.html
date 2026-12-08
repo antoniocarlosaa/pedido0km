@@ -905,16 +905,12 @@
           <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
             <div>
               <h3 class="text-base sm:text-lg font-bold text-slate-900">Gestão de Pedidos</h3>
-              <p class="text-xs text-slate-500">Cadastre pedidos ou registre uma venda direta para cliente final ou lojista, com pagamento e entrega.</p>
+              <p class="text-xs text-slate-500">Cadastre e acompanhe somente os pedidos recebidos nesta aba.</p>
             </div>
             <div class="flex flex-col sm:flex-row gap-2 shrink-0">
               <button id="btnAdminNewOrder" class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition">
                 <i data-lucide="plus-circle" class="w-4 h-4"></i>
                 <span>NOVO PEDIDO</span>
-              </button>
-              <button id="btnAdminNewDirectSale" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition">
-                <i data-lucide="banknote" class="w-4 h-4"></i>
-                <span>VENDA DIRETA</span>
               </button>
             </div>
           </div>
@@ -984,9 +980,15 @@
 
         <!-- Cabeçalho e Filtros da Área de Vendas -->
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
-          <div>
-            <h3 class="text-base sm:text-lg font-bold text-slate-900">Vendas e entregas</h3>
-            <p class="text-xs text-slate-500">Escolha no cartão do pedido qual moto do estoque vai para o cliente. Depois marque como entregue para registrar a baixa em Compras.</p>
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">Vendas e entregas</h3>
+              <p class="text-xs text-slate-500">Pedidos e vendas diretas ficam aqui até a entrega. Selecione o chassi/placa e confirme quando entregar.</p>
+            </div>
+            <button id="btnAdminNewDirectSale" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition shrink-0">
+              <i data-lucide="banknote" class="w-4 h-4"></i>
+              <span>NOVA VENDA DIRETA</span>
+            </button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
             <div class="relative">
@@ -1028,7 +1030,7 @@
           <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
             <div>
               <h3 class="text-base sm:text-lg font-bold text-slate-900">Relatório de Pedidos e Vendas por Nome / Lojas</h3>
-              <p class="text-xs text-slate-500">Consulte por nome ou loja a quantidade, modelos, cores, pagamentos e entregas.</p>
+              <p class="text-xs text-slate-500">Consulte por cliente, loja ou vendedor a quantidade, modelos, cores, pagamentos e entregas.</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button id="btnExportReportCSV" class="flex-1 sm:flex-initial px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
@@ -1044,8 +1046,8 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-3 border-t border-slate-100 text-xs">
             <div class="lg:col-span-2">
-              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Nome ou Loja</label>
-              <input type="text" id="relatorioFiltroLoja" list="relatorioLojasDatalist" placeholder="Digite ou selecione uma loja..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Cliente, Loja ou Vendedor</label>
+              <input type="text" id="relatorioFiltroLoja" list="relatorioLojasDatalist" placeholder="Digite loja, cliente ou vendedor..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-red-500">
               <datalist id="relatorioLojasDatalist"></datalist>
             </div>
             <div>
@@ -1113,7 +1115,7 @@
 
           <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Motos entregues</h4>
-            <p class="text-[11px] text-slate-500">Data da entrega, modelo, placa e cliente ou loja.</p>
+            <p class="text-[11px] text-slate-500">Data da entrega, modelo, placa, cliente/loja e vendedor responsável.</p>
             <div id="relatorioEntregasUnidadesContainer" class="space-y-3"></div>
           </div>
         </div>
@@ -1454,11 +1456,27 @@
           </div>
         </div>
 
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Vendedor que registrou *</label>
+            <input type="text" id="adminOrderVendedor" required placeholder="Nome do vendedor" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-red-500">
+          </div>
+        </div>
+
         <div id="adminDirectSaleDeliverySection" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-2">
-          <p class="text-xs font-bold text-emerald-900">Venda direta: o veículo será registrado como entregue e baixado do estoque.</p>
-          <label class="block text-xs font-semibold text-emerald-900">Data da entrega *
-            <input type="date" id="adminOrderDeliveryDate" class="mt-1 w-full sm:max-w-xs px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs sm:text-sm">
-          </label>
+          <p class="text-xs font-bold text-emerald-900">A venda reserva o veículo escolhido. A baixa do estoque acontece somente quando confirmar a entrega em Vendas.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block text-xs font-semibold text-emerald-900">Status inicial da entrega
+              <select id="adminOrderDeliveryStatus" class="mt-1 w-full px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs sm:text-sm">
+                <option value="Aguardando entrega">Aguardando entrega</option>
+                <option value="Adiado">Adiado</option>
+                <option value="Comprou mais no dia">Comprou mais no dia</option>
+              </select>
+            </label>
+            <label class="block text-xs font-semibold text-emerald-900">Previsão de entrega (opcional)
+              <input type="date" id="adminOrderDeliveryDate" class="mt-1 w-full px-3 py-2 bg-white border border-emerald-200 rounded-lg text-xs sm:text-sm">
+            </label>
+          </div>
         </div>
 
         <!-- Motos do Pedido (Quantidade, Modelo e Cor) -->

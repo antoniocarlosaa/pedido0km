@@ -91,7 +91,8 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Excluir modelos.
 - **Aba Pedidos Recebidos:**
   - Pedidos manuais distinguem **Cliente final** de **Lojista**, aplicam o preço de referência correspondente e permitem ajustar o valor negociado por unidade.
-  - O botão **Venda Direta** registra a venda de motos já recebidas no estoque sem criar uma reserva: informe cliente/lojista, dados de contato, veículos, pagamento e data; as unidades são marcadas como entregues e baixadas do estoque.
+  - Pedidos ficam na aba **Pedidos**. A **Venda Direta** é registrada na aba **Vendas**, onde se escolhe o chassi/placa e se acompanha a situação até confirmar a entrega.
+  - O cadastro administrativo de cada pedido e venda direta exige o nome do vendedor responsável, disponível na busca e nos relatórios.
   - A aba mostra a quantidade de pedidos pendentes (todos, exceto *Faturado*, *Enviado* e *Cancelado*).
   - Visualizar todas as solicitações enviadas pelos revendedores.
   - Pedidos sem unidade compatível ficam como *Aguardando chassi*; ao vincular todas as unidades compradas, passam para *Em trânsito*. Pedidos cancelados permanecem identificados e os entregues saem da lista ativa.
@@ -113,7 +114,7 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
 - Aba administrativa **Compras** para registrar cada moto individualmente: modelo, cor escolhida entre as cores cadastradas, ano, chassi completo ou últimos 5 caracteres, placa, Renavam, loja, cidade/UF, comprador informado na nota, número e data de faturamento da NF, data de recebimento e número/data da viagem. Um resumo agrupa quantidade total e modelos por viagem.
 - Cada compra pode ser editada ou excluída enquanto não estiver vinculada a um pedido/venda; registros vendidos, entregues ou já associados a pedidos ficam protegidos.
 - Modelos também aceitam os status gerais **Esgotado** e **Indisponível**, além da disponibilidade específica por cor.
-- A aba **Vendas** mostra pedidos aguardando chassi ou em trânsito e vendas diretas, com status de entrega **Aguardando**, **Adiado** ou **Comprou mais no dia**. As cores em pedidos e vendas são seleções das cores registradas nas compras, nunca texto livre; se ainda não houver uma compra correspondente, a cor fica para ser definida pelo veículo que entrar no estoque. Em cada pedido, escolha a unidade específica (chassi/placa) para cada moto solicitada; unidades com status **Comprada**, **Recebida** ou **Disponível** entram automaticamente no estoque vendável. A mesma unidade não pode ser atribuída a dois pedidos. Os itens do pedido podem ser editados individualmente e a ação de excluir remove uma unidade da quantidade; ao remover a última, o pedido é cancelado. Ao marcar como **Entregue**, as unidades selecionadas são baixadas do estoque de Compras e o pedido sai das listas ativas para a aba **Entregues**. Vendas diretas baixam imediatamente as unidades selecionadas. A quantidade disponível para venda aparece nos indicadores de Compras.
+- A aba **Vendas** mostra pedidos aguardando chassi ou em trânsito e vendas diretas, com status de entrega **Aguardando entrega**, **Adiado** ou **Comprou mais no dia**. As cores em pedidos e vendas são seleções das cores registradas nas compras, nunca texto livre; se ainda não houver uma compra correspondente, a cor fica para ser definida pelo veículo que entrar no estoque. Em pedidos, é possível selecionar/reservar o chassi ou placa durante o cadastro ou depois em Vendas. Na venda direta, a unidade do estoque deve ser escolhida no cadastro e fica reservada até confirmar a entrega. A mesma unidade não pode ser atribuída a dois registros. Ao marcar como **Entregue**, as unidades selecionadas são baixadas do estoque de Compras e o registro sai das listas ativas para a aba **Entregues**. A quantidade disponível para venda aparece nos indicadores de Compras.
 - O cadastro pode preencher dados pelo XML da NF-e e ler QR Codes/códigos de barras com a câmera em navegadores compatíveis. Confira os dados lidos antes de salvar.
 - Anexos de NF e CRLV em PDF ou imagem, código lido, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
 - Relatórios incluem lista de entregas com data, modelo, placa, cliente/loja e código do pedido, além de exportação CSV.
@@ -163,6 +164,14 @@ ALTER TABLE public.unidades_motos
 NOTIFY pgrst, 'reload schema';
 ```
 Após executar com sucesso, aguarde alguns segundos e entre novamente no painel. O `supabase_schema.sql` também envia essa notificação ao final da execução.
+
+Para salvar e consultar o vendedor em pedidos e vendas, execute esta migração no SQL Editor se o banco já estava configurado:
+```sql
+ALTER TABLE public.pedidos
+    ADD COLUMN IF NOT EXISTS vendedor_nome VARCHAR(150) NOT NULL DEFAULT '';
+NOTIFY pgrst, 'reload schema';
+```
+O schema completo também inclui essa coluna e a migração.
 
 No primeiro acesso administrativo, altere a senha local em **Ajustes** para o mesmo valor forte de `ADMIN_PIN`. Essa senha local é usada para entrar na interface; a API também confere o segredo no servidor antes de ler ou gravar os dados internos.
 

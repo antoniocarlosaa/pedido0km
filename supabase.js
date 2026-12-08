@@ -111,13 +111,14 @@ const SupabaseDB = {
   async syncOrders() {
     if (!this.isReady()) return true;
     try {
-      const orderFields = `
+      const baseOrderFields = `
           id,
           codigo_pedido,
           tipo_cliente,
           status,
           loja_nome,
           responsavel_nome,
+          vendedor_nome,
           cnpj,
           endereco_loja,
           telefone_whatsapp,
@@ -143,17 +144,26 @@ const SupabaseDB = {
           created_at,
           itens_pedido (*)
         `;
-      const selectFields = orderFields.replace("tipo_cliente,", "tipo_cliente,\n          tipo_registro,");
+      let selectFields = baseOrderFields.replace("tipo_cliente,", "tipo_cliente,\n          tipo_registro,");
       let { data, error } = await this.client
         .from("pedidos")
         .select(selectFields)
         .order("created_at", { ascending: false });
 
-      if (error?.code === "42703" && String(error.message || "").includes("tipo_registro")) {
-        console.warn("A coluna tipo_registro não existe. Execute o schema atualizado para habilitar vendas diretas.");
+      for (let attempt = 0; error && attempt < 2; attempt++) {
+        const message = String(error.message || "");
+        if (message.includes("vendedor_nome") && selectFields.includes("vendedor_nome")) {
+          console.warn("A coluna vendedor_nome não existe. Execute a migração atualizada do schema para sincronizar vendedores.");
+          selectFields = selectFields.replace("vendedor_nome,\n", "");
+        } else if (message.includes("tipo_registro") && selectFields.includes("tipo_registro")) {
+          console.warn("A coluna tipo_registro não existe. Execute o schema atualizado para habilitar vendas diretas.");
+          selectFields = selectFields.replace("tipo_registro,\n", "");
+        } else {
+          break;
+        }
         const fallback = await this.client
           .from("pedidos")
-          .select(orderFields)
+          .select(selectFields)
           .order("created_at", { ascending: false });
         data = fallback.data;
         error = fallback.error;
@@ -173,6 +183,7 @@ const SupabaseDB = {
           status: p.status || "Recebido",
           tipoCliente: p.tipo_cliente || "lojista",
           tipoRegistro: p.tipo_registro || "pedido",
+          vendedor: p.vendedor_nome || "",
           lojista: {
             nome: p.loja_nome || "",
             responsavel: p.responsavel_nome || "",
@@ -341,6 +352,7 @@ const SupabaseDB = {
       status: order.status || "Recebido",
       loja_nome: order.lojista?.nome || "",
       responsavel_nome: order.lojista?.responsavel || "",
+      vendedor_nome: order.vendedor || "",
       cnpj: order.lojista?.cnpj || "",
       endereco_loja: order.lojista?.endereco || "",
       telefone_whatsapp: order.lojista?.telefone || "",

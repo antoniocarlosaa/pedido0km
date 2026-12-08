@@ -2756,6 +2756,7 @@ function normalizeOrder(raw) {
     status: o.status || "Recebido",
     tipoCliente: o.tipoCliente === "cliente_final" ? "cliente_final" : "lojista",
     tipoRegistro: o.tipoRegistro === "venda_direta" ? "venda_direta" : "pedido",
+    vendedor: String(o.vendedor || ""),
     lojista: {
       nome: loj.nome || "",
       responsavel: loj.responsavel || "",
@@ -3052,7 +3053,8 @@ async function reconcileInventoryReservations() {
     order.entrega.unidades = assignedRows;
     order.entrega.chassiUltimos5 = assignedRows.map(unit => unit.chassi5).filter(Boolean).join(", ");
     order.entrega.placa = assignedRows.map(unit => unit.placa).filter(Boolean).join(", ");
-    if (["Recebido", "Em análise", "Aprovado", "Sob Reserva", "Disponível para pedidos", "Separando pedido", "Aguardando chassi", "Faturado", "Em trânsito", "Enviado"].includes(order.status)) {
+    if (order.tipoRegistro !== "venda_direta"
+      && ["Recebido", "Em análise", "Aprovado", "Sob Reserva", "Disponível para pedidos", "Separando pedido", "Aguardando chassi", "Faturado", "Em trânsito", "Enviado"].includes(order.status)) {
       order.status = slots.length > 0 && assignedRows.every(unit => unit.unitId)
         ? "Em trânsito"
         : "Aguardando chassi";
@@ -3307,6 +3309,7 @@ function renderAdminPedidos() {
         (o.id || "").toLowerCase().includes(query) ||
         (o.lojista.nome || "").toLowerCase().includes(query) ||
         (o.lojista.responsavel || "").toLowerCase().includes(query) ||
+        (o.vendedor || "").toLowerCase().includes(query) ||
         itemsText.includes(query)
       );
     });
@@ -3317,7 +3320,7 @@ function renderAdminPedidos() {
       <div class="bg-white p-10 text-center rounded-2xl border border-slate-200">
         <i data-lucide="clipboard-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
         <h4 class="text-sm font-bold text-slate-700">Nenhum pedido encontrado</h4>
-        <p class="text-xs text-slate-400 mt-1">Cadastre um pedido ou use "VENDA DIRETA" para registrar uma moto já entregue.</p>
+        <p class="text-xs text-slate-400 mt-1">Cadastre pedidos nesta aba. As vendas diretas são registradas na aba Vendas.</p>
       </div>
     `;
     lucide.createIcons();
@@ -3366,6 +3369,7 @@ function renderAdminPedidos() {
             <span class="font-bold text-slate-900 text-sm block">${escapeHtml(order.lojista.nome)}</span>
             <div class="text-slate-600 flex flex-wrap gap-x-3 gap-y-1">
               ${order.lojista.responsavel ? `<span>Resp.: ${escapeHtml(order.lojista.responsavel)}</span>` : ""}
+              ${order.vendedor ? `<span class="font-semibold text-slate-800">Vendedor: ${escapeHtml(order.vendedor)}</span>` : ""}
               ${order.lojista.cnpj ? `<span>CPF/CNPJ: ${escapeHtml(order.lojista.cnpj)}</span>` : ""}
               ${order.lojista.cidade ? `<span>${escapeHtml(order.lojista.cidade)}${order.lojista.uf ? " - " + escapeHtml(order.lojista.uf) : ""}</span>` : ""}
               ${order.lojista.endereco ? `<span>Endereço: ${escapeHtml(order.lojista.endereco)}</span>` : ""}
@@ -3606,8 +3610,9 @@ function openAdminOrderModal(orderId = null, requestedTipoRegistro = "pedido") {
     document.getElementById("adminOrderCpfCnpj").value = order.lojista.cnpj || "";
     document.getElementById("adminOrderEndereco").value = order.lojista.endereco || "";
     document.getElementById("adminOrderData").value = order.dataPedido || getTodayISO();
-    document.getElementById("adminOrderDeliveryDate").value = order.entrega.dataEntregue || getTodayISO();
+    document.getElementById("adminOrderDeliveryDate").value = order.entrega.dataEntregaPrevista || "";
     document.getElementById("adminOrderResponsavel").value = order.lojista.responsavel || "";
+    document.getElementById("adminOrderVendedor").value = order.vendedor || "";
     document.getElementById("adminOrderTelefone").value = order.lojista.telefone || "";
     document.getElementById("adminOrderCidadeUf").value = [order.lojista.cidade, order.lojista.uf].filter(Boolean).join(" - ");
     document.getElementById("adminOrderPagMomento").value = order.pagamento.momento || "Na entrega";
@@ -3617,18 +3622,33 @@ function openAdminOrderModal(orderId = null, requestedTipoRegistro = "pedido") {
     document.getElementById("adminOrderObs").value = order.lojista.observacoes || "";
     document.getElementById("adminOrderDeliveryDate").disabled =
       tipoRegistro === "venda_direta" && order.entrega.status === "Entregue";
+    document.getElementById("adminOrderDeliveryStatus").value =
+      ["Aguardando entrega", "Adiado", "Comprou mais no dia"].includes(order.entrega.status)
+        ? order.entrega.status
+        : "Aguardando entrega";
+    document.getElementById("adminOrderDeliveryStatus").disabled =
+      tipoRegistro === "venda_direta" && order.entrega.status === "Entregue";
 
+    let allocationOffset = 0;
     adminOrderDraftItems = order.itens.length > 0
-      ? order.itens.map(it => ({
-          id: it.id || "",
-          nome: it.nome || "",
-          cor: it.cor || "",
-          ano: it.ano || "2025/2025",
-          quantidade: Number(it.quantidade) || 1,
-          precoUnitario: Number(it.precoUnitario) || 0,
-          precoParaFaturar: it.precoParaFaturar || null,
-          foto: it.foto || ""
-        }))
+      ? order.itens.map(it => {
+          const quantity = Number(it.quantidade) || 1;
+          const unitIds = tipoRegistro === "venda_direta" || order.entrega.unidades.length
+            ? order.entrega.unidades.slice(allocationOffset, allocationOffset + quantity).map(unit => unit.unitId || "")
+            : [];
+          allocationOffset += quantity;
+          return {
+            id: it.id || "",
+            nome: it.nome || "",
+            cor: it.cor || "",
+            ano: it.ano || "2025/2025",
+            quantidade: quantity,
+            precoUnitario: Number(it.precoUnitario) || 0,
+            precoParaFaturar: it.precoParaFaturar || null,
+            foto: it.foto || "",
+            unitIds
+          };
+        })
       : [createEmptyOrderItemDraft()];
   } else {
     configureAdminOrderForm(requestedTipoRegistro);
@@ -3638,8 +3658,10 @@ function openAdminOrderModal(orderId = null, requestedTipoRegistro = "pedido") {
     document.getElementById("adminOrderTipoRegistro").value = requestedTipoRegistro;
     document.getElementById("adminOrderTipoCliente").value = "lojista";
     document.getElementById("adminOrderData").value = getTodayISO();
-    document.getElementById("adminOrderDeliveryDate").value = getTodayISO();
+    document.getElementById("adminOrderDeliveryDate").value = "";
     document.getElementById("adminOrderDeliveryDate").disabled = false;
+    document.getElementById("adminOrderDeliveryStatus").value = "Aguardando entrega";
+    document.getElementById("adminOrderDeliveryStatus").disabled = false;
     document.getElementById("adminOrderPagMomento").value =
       requestedTipoRegistro === "venda_direta" ? "Adiantado" : "Na entrega";
     document.getElementById("adminOrderPagFaturamento").value = "Pra faturar";
@@ -3666,21 +3688,22 @@ function configureAdminOrderForm(tipoRegistro) {
   const isDirectSale = tipoRegistro === "venda_direta";
   document.getElementById("adminOrderTipoRegistro").value = isDirectSale ? "venda_direta" : "pedido";
   document.getElementById("adminOrderDeliveryDate").disabled = false;
+  document.getElementById("adminOrderDeliveryStatus").disabled = false;
   document.getElementById("adminOrderFormKindLabel").textContent = isDirectSale ? "Venda direta" : "Pedido interno";
   document.getElementById("adminOrderFormKindLabel").classList.toggle("text-emerald-600", isDirectSale);
   document.getElementById("adminOrderFormKindLabel").classList.toggle("text-red-600", !isDirectSale);
   document.getElementById("adminDirectSaleDeliverySection").classList.toggle("hidden", !isDirectSale);
-  document.getElementById("adminOrderDeliveryDate").required = isDirectSale;
+  document.getElementById("adminOrderDeliveryDate").required = false;
   document.getElementById("adminOrderCommercialStatusSection").classList.toggle("hidden", isDirectSale);
   document.getElementById("adminOrderDateLabel").textContent = isDirectSale ? "Data da Venda *" : "Data do Pedido *";
   document.getElementById("adminOrderItemsHeading").textContent = isDirectSale
     ? "Motos da Venda (Modelo, Cor e Quantidade)"
     : "Motos do Pedido (Modelo, Cor e Quantidade)";
   document.getElementById("adminOrderItemsDescription").textContent = isDirectSale
-    ? "Selecione cores cadastradas em Compras e motos livres no estoque."
-    : "A cor vem das compras; se ainda não houver unidade, será definida quando o veículo entrar no estoque.";
+    ? "Selecione o modelo, a cor cadastrada em Compras e o chassi/placa disponível para cada unidade."
+    : "A cor vem das compras. Selecione o chassi/placa agora ou deixe em branco para o sistema vincular uma unidade disponível automaticamente.";
   document.getElementById("btnSubmitAdminOrder").textContent = isDirectSale
-    ? "Registrar Venda e Baixar Estoque"
+    ? "Registrar venda e reservar veículo(s)"
     : "Salvar Pedido (e Enviar para Entregas)";
 }
 
@@ -3700,6 +3723,7 @@ function createEmptyOrderItemDraft(forceDirectSale = false) {
   const firstStockUnit = firstMoto
     ? (state.unidades || []).find(unit =>
         (!isDirectSale || (isReservableUnit(unit) && !unit.pedidoCodigo))
+        && (!isDirectSale || Boolean(unit.chassi || unit.placa))
         && ((unit.modeloId && unit.modeloId === firstMoto.id)
           || normalizeInventoryText(unit.modelo) === normalizeInventoryText(firstMoto.nome)))
     : null;
@@ -3711,7 +3735,8 @@ function createEmptyOrderItemDraft(forceDirectSale = false) {
     quantidade: 1,
     precoUnitario: firstMoto ? getAdminOrderReferencePrice(firstMoto.id, type) : 0,
     precoParaFaturar: firstMoto ? Number(firstMoto.precoParaFaturar) : null,
-    foto: firstMoto && firstMoto.photos && firstMoto.photos[0] ? firstMoto.photos[0] : ""
+    foto: firstMoto && firstMoto.photos && firstMoto.photos[0] ? firstMoto.photos[0] : "",
+    unitIds: []
   };
 }
 
@@ -3721,7 +3746,7 @@ function getPurchaseColorsForModel(model, availableOnly = false) {
     .filter(unit =>
       (!unit.modeloId || unit.modeloId === model.id)
       && (unit.modeloId === model.id || normalizeInventoryText(unit.modelo) === normalizeInventoryText(model.nome))
-      && (!availableOnly || (isReservableUnit(unit) && !unit.pedidoCodigo))
+      && (!availableOnly || (isReservableUnit(unit) && !unit.pedidoCodigo && (unit.chassi || unit.placa)))
     )
     .map(unit => unit.cor)
     .filter(Boolean);
@@ -3738,6 +3763,7 @@ function getAvailableDirectSaleModels() {
   return (state.motos || []).filter(moto => (state.unidades || []).some(unit =>
     isReservableUnit(unit)
     && !unit.pedidoCodigo
+    && (unit.chassi || unit.placa)
     && ((unit.modeloId && unit.modeloId === moto.id)
       || normalizeInventoryText(unit.modelo) === normalizeInventoryText(moto.nome))
   ));
@@ -3808,6 +3834,7 @@ function updateAdminOrderItemField(index, field, value) {
       row.precoUnitario = getAdminOrderReferencePrice(found.id, type);
       row.precoParaFaturar = Number(found.precoParaFaturar) || null;
       row.foto = (found.photos && found.photos[0]) ? found.photos[0] : "";
+      row.unitIds = [];
       const isDirectSale = document.getElementById("adminOrderTipoRegistro").value === "venda_direta";
       const colors = getPurchaseColorsForModel(found, isDirectSale && !document.getElementById("adminOrderEditId").value);
       row.cor = colors[0] || "";
@@ -3815,6 +3842,7 @@ function updateAdminOrderItemField(index, field, value) {
       row.id = "";
       row.nome = "";
       row.foto = "";
+      row.unitIds = [];
     }
     renderAdminOrderItemRows();
     return;
@@ -3822,6 +3850,8 @@ function updateAdminOrderItemField(index, field, value) {
 
   if (field === "quantidade") {
     row.quantidade = Math.max(1, parseInt(value, 10) || 1);
+    row.unitIds = (Array.isArray(row.unitIds) ? row.unitIds : []).slice(0, row.quantidade);
+    while (row.unitIds.length < row.quantidade) row.unitIds.push("");
   } else if (field === "precoUnitario") {
     row.precoUnitario = Math.max(0, parseFloat(value) || 0);
   } else if (field === "cor") {
@@ -3830,11 +3860,63 @@ function updateAdminOrderItemField(index, field, value) {
     const isEditing = Boolean(document.getElementById("adminOrderEditId").value);
     const colors = getPurchaseColorsForModel(model, isDirectSale && !isEditing);
     row.cor = colors.find(color => normalizeInventoryText(color) === normalizeInventoryText(value)) || "";
+    row.unitIds = (row.unitIds || []).map(unitId => {
+      const unit = (state.unidades || []).find(candidate => candidate.id === unitId);
+      return unit && unitMatchesOrderItem(unit, row) ? unitId : "";
+    });
   } else {
     row[field] = value;
   }
   updateAdminOrderTotalsPreview();
   if (field === "precoUnitario") updateAdminOrderPriceNote(index);
+  if (field === "cor") renderAdminOrderItemRows();
+}
+
+function getAdminOrderDraftUnitOptions(item, itemIndex, slotIndex, requireIdentifier = false) {
+  const editId = document.getElementById("adminOrderEditId").value;
+  const currentUnitId = item.unitIds?.[slotIndex] || "";
+  const reservedByOtherOrders = new Set();
+  for (const order of state.orders || []) {
+    if (order.id === editId || order.status === "Cancelado"
+      || normalizeOrder(order).entrega.status === "Entregue") continue;
+    for (const allocation of normalizeOrder(order).entrega.unidades) {
+      if (allocation.unitId) reservedByOtherOrders.add(allocation.unitId);
+    }
+  }
+  const selectedByOtherRows = new Set(adminOrderDraftItems.flatMap((draft, draftIndex) =>
+    (draft.unitIds || []).filter((unitId, draftSlot) =>
+      unitId && (draftIndex !== itemIndex || draftSlot !== slotIndex)
+    )
+  ));
+  const options = (state.unidades || []).filter(unit =>
+    unitMatchesOrderItem(unit, item)
+    && (!requireIdentifier || unit.chassi || unit.placa)
+    && (isReservableUnit(unit) || (unit.id === currentUnitId && unit.pedidoCodigo === editId))
+    && (!unit.pedidoCodigo || unit.pedidoCodigo === editId)
+    && (!reservedByOtherOrders.has(unit.id) || unit.id === currentUnitId)
+    && (!selectedByOtherRows.has(unit.id) || unit.id === currentUnitId)
+  );
+  return options.sort((a, b) =>
+    `${inventoryUnitSortKey(a)}:${a.id}`.localeCompare(`${inventoryUnitSortKey(b)}:${b.id}`)
+  );
+}
+
+function updateAdminOrderUnitSelection(itemIndex, slotIndex, unitId) {
+  const item = adminOrderDraftItems[itemIndex];
+  if (!item) return;
+  const duplicate = adminOrderDraftItems.some((draft, draftIndex) =>
+    (draft.unitIds || []).some((selectedId, selectedIndex) =>
+      selectedId === unitId && unitId
+      && (draftIndex !== itemIndex || selectedIndex !== slotIndex)
+    )
+  );
+  if (duplicate) {
+    alert("Essa moto já foi selecionada para outra unidade deste registro.");
+    renderAdminOrderItemRows();
+    return;
+  }
+  item.unitIds[slotIndex] = unitId;
+  renderAdminOrderItemRows();
 }
 
 function updateAdminOrderPriceNote(index) {
@@ -3888,6 +3970,10 @@ function renderAdminOrderItemRows() {
     const availableModels = isDirectSale && !isEditing ? getAvailableDirectSaleModels() : state.motos;
     const colorOptions = getPurchaseColorsForModel(matchedMoto, isDirectSale && !isEditing);
     item.cor = getCanonicalOrderColor(item, colorOptions);
+    item.unitIds = Array.isArray(item.unitIds) ? item.unitIds.slice(0, Number(item.quantidade) || 1) : [];
+    while (item.unitIds.length < (Number(item.quantidade) || 1)) item.unitIds.push("");
+    const isDeliveredDirectSale = isDirectSale && isEditing
+      && state.orders.find(order => order.id === document.getElementById("adminOrderEditId").value)?.entrega?.status === "Entregue";
 
     return `
       <div data-order-item-index="${idx}" class="bg-white p-3 rounded-xl border border-slate-200 space-y-2.5">
@@ -3925,6 +4011,45 @@ function renderAdminOrderItemRows() {
             <p id="adminOrderPriceNote${idx}" class="mt-1 text-[10px] text-slate-500"></p>
           </div>
         </div>
+        ${getOrderDemandSlots({ itens: [item], entrega: { extrasDia: [] } }).map((slot, slotIndex) => {
+          const currentUnitId = item.unitIds[slotIndex] || "";
+          const units = getAdminOrderDraftUnitOptions(item, idx, slotIndex, isDirectSale);
+          const selectedUnit = units.find(unit => unit.id === currentUnitId)
+            || (isDeliveredDirectSale ? state.unidades.find(unit => unit.id === currentUnitId) : null);
+          const unitLabel = selectedUnit
+            ? [
+                selectedUnit.chassi ? `Chassi ...${String(selectedUnit.chassi).slice(-5)}` : "",
+                selectedUnit.placa ? `Placa ${selectedUnit.placa}` : "",
+                selectedUnit.chassi || selectedUnit.placa ? "" : `Sem chassi/placa · ${selectedUnit.id}`,
+                selectedUnit.status
+              ].filter(Boolean).join(" · ")
+            : "";
+          return `
+            <label class="block text-[10px] font-semibold text-slate-700">
+              Moto ${slotIndex + 1} ${isDirectSale ? "· chassi/placa obrigatório" : "· selecionar chassi/placa (opcional)"}
+              <select onchange="updateAdminOrderUnitSelection(${idx}, ${slotIndex}, this.value)"
+                ${isDeliveredDirectSale ? "disabled" : ""}
+                class="mt-1 w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800 disabled:text-slate-500">
+                <option value="">${isDirectSale ? "Selecione chassi / placa" : "Vincular automaticamente"}</option>
+                ${selectedUnit && !units.some(unit => unit.id === selectedUnit.id)
+                  ? `<option value="${escapeHtml(selectedUnit.id)}" selected>${escapeHtml(unitLabel)}</option>`
+                  : ""}
+                ${units.map(unit => {
+                  const details = [
+                    unit.chassi ? `Chassi ...${String(unit.chassi).slice(-5)}` : "",
+                    unit.placa ? `Placa ${unit.placa}` : "",
+                    unit.chassi || unit.placa ? "" : `Sem chassi/placa · ${unit.id}`,
+                    unit.status
+                  ].filter(Boolean).join(" · ");
+                  return `<option value="${escapeHtml(unit.id)}" ${currentUnitId === unit.id ? "selected" : ""}>${escapeHtml(details || unit.modelo)}</option>`;
+                }).join("")}
+              </select>
+              ${isDirectSale && !units.length && !selectedUnit
+                ? `<span class="mt-1 block text-[10px] text-amber-700">Nenhuma unidade disponível para este modelo/cor.</span>`
+                : ""}
+            </label>
+          `;
+        }).join("")}
       </div>
     `;
   }).join("");
@@ -3934,18 +4059,36 @@ function renderAdminOrderItemRows() {
   lucide.createIcons();
 }
 
-function allocateDirectSaleUnits(items) {
-  const availableUnits = (state.unidades || []).filter(unit => isReservableUnit(unit) && !unit.pedidoCodigo);
+function buildOrderUnitAllocations(items, orderId = "", requireAll = false) {
   const allocatedIds = new Set();
   const allocations = [];
 
   for (const item of items) {
     for (let index = 0; index < item.quantidade; index++) {
-      const unit = availableUnits.find(candidate =>
-        !allocatedIds.has(candidate.id) && unitMatchesOrderItem(candidate, item)
-      );
-      if (!unit) {
-        throw new Error(`Estoque insuficiente para ${item.nome} na cor ${item.cor}. Confira as motos disponíveis e tente novamente.`);
+      const unitId = item.unitIds?.[index] || "";
+      if (!unitId) {
+        if (requireAll) {
+          throw new Error(`Selecione o chassi ou a placa de cada unidade de ${item.nome} para registrar a venda direta.`);
+        }
+        allocations.push({
+          unitId: "",
+          id: item.id || "",
+          modelo: item.nome,
+          cor: item.cor || "",
+          chassi5: "",
+          placa: ""
+        });
+        continue;
+      }
+      const unit = (state.unidades || []).find(candidate => candidate.id === unitId);
+      if (!unit || !isReservableUnit(unit) || (unit.pedidoCodigo && unit.pedidoCodigo !== orderId)) {
+        throw new Error("Uma das motos selecionadas deixou de estar disponível. Atualize o estoque e tente novamente.");
+      }
+      if (!unitMatchesOrderItem(unit, item)) {
+        throw new Error(`A moto selecionada não corresponde ao modelo ou à cor de ${item.nome}.`);
+      }
+      if (allocatedIds.has(unit.id)) {
+        throw new Error("Selecione uma moto diferente para cada unidade deste registro.");
       }
       allocatedIds.add(unit.id);
       allocations.push({
@@ -3958,7 +4101,16 @@ function allocateDirectSaleUnits(items) {
       });
     }
   }
+  validateDeliveryUnitSelections(
+    { id: orderId, entrega: { unidades: [] } },
+    allocations,
+    false
+  );
   return allocations;
+}
+
+function allocateDirectSaleUnits(items, orderId = "") {
+  return buildOrderUnitAllocations(items, orderId, true);
 }
 
 function createDirectSaleCode() {
@@ -3973,10 +4125,6 @@ function createDirectSaleCode() {
 
 function buildDirectSaleUnitUpdates(order) {
   const allocations = order.entrega.unidades || [];
-  const deliveryDate = order.entrega.dataEntregue;
-  const deliveryTarget = order.tipoCliente === "cliente_final"
-    ? { cliente: order.lojista.nome, loja: "" }
-    : { cliente: "", loja: order.lojista.nome };
 
   return allocations.map(allocation => {
     const unit = state.unidades.find(item => item.id === allocation.unitId);
@@ -3992,25 +4140,11 @@ function buildDirectSaleUnitUpdates(order) {
     }
     return {
       ...unit,
-      entregaAnterior: {
-        status: unit.status,
-        dataVenda: unit.dataVenda || "",
-        dataEntrega: unit.dataEntrega || "",
-        cliente: unit.cliente || "",
-        loja: unit.loja || "",
-        cidadeDestino: unit.cidadeDestino || ""
-      },
-      status: "Entregue",
       pedidoCodigo: order.id,
-      dataVenda: unit.dataVenda || order.dataPedido,
-      dataEntrega: deliveryDate,
-      cliente: unit.cliente || deliveryTarget.cliente,
-      loja: unit.loja || deliveryTarget.loja,
-      cidadeDestino: unit.cidadeDestino || order.lojista.cidade || "",
       historico: [...(unit.historico || []), {
-        status: "Entregue",
+        status: "Reservada",
         data: new Date().toLocaleString("pt-BR"),
-        observacao: `Venda direta ${order.id}`
+        observacao: `Moto reservada para venda direta ${order.id}`
       }].slice(-100)
     };
   });
@@ -4028,7 +4162,7 @@ async function saveDirectSaleOrder(order) {
 
     if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
       const saved = await SupabaseDB.saveOrder(order);
-      if (!saved) throw new Error("O Supabase não confirmou o registro da venda.");
+      if (!saved) throw new Error("O Supabase não confirmou a venda. Confira a conexão e execute a migração vendedor_nome descrita no README.");
     }
   } catch (error) {
     const originalUpdates = unitUpdates.map(unit => unitsById.get(unit.id)).filter(Boolean);
@@ -4055,9 +4189,11 @@ async function handleSaveAdminOrder(e) {
   const tipoCliente = document.getElementById("adminOrderTipoCliente").value;
   const lojaNome = document.getElementById("adminOrderLojaNome").value.trim();
   const dataPedido = document.getElementById("adminOrderData").value || getTodayISO();
+  const vendedor = document.getElementById("adminOrderVendedor").value.trim();
   const cpfCnpj = document.getElementById("adminOrderCpfCnpj").value.trim();
   const endereco = document.getElementById("adminOrderEndereco").value.trim();
-  const dataEntregaDireta = document.getElementById("adminOrderDeliveryDate").value;
+  const dataEntregaPrevistaDireta = document.getElementById("adminOrderDeliveryDate").value;
+  const statusEntregaDireta = document.getElementById("adminOrderDeliveryStatus").value;
   const responsavel = document.getElementById("adminOrderResponsavel").value.trim();
   const telefone = document.getElementById("adminOrderTelefone").value.trim();
   const cidadeUfRaw = document.getElementById("adminOrderCidadeUf").value.trim();
@@ -4071,8 +4207,8 @@ async function handleSaveAdminOrder(e) {
     alert(isDirectSale ? "Informe o nome do cliente ou da loja." : "Informe o nome ou loja que fez o pedido.");
     return;
   }
-  if (isDirectSale && !dataEntregaDireta) {
-    alert("Informe a data de entrega da venda direta.");
+  if (!vendedor) {
+    alert("Informe o nome do vendedor que registrou este pedido ou venda.");
     return;
   }
 
@@ -4086,7 +4222,8 @@ async function handleSaveAdminOrder(e) {
       quantidade: Number(it.quantidade) || 1,
       precoUnitario: Number(it.precoUnitario) || 0,
       precoParaFaturar: it.precoParaFaturar || null,
-      foto: it.foto || ""
+      foto: it.foto || "",
+      unitIds: Array.isArray(it.unitIds) ? it.unitIds : []
     }));
 
   const invalidColorItem = validItems.find(item => {
@@ -4112,7 +4249,7 @@ async function handleSaveAdminOrder(e) {
     alert("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
     return;
   }
-  if (isDirectSale && !editId) {
+  if (isDirectSale) {
     try {
       if (!(await refreshOrdersAndInventory())) {
         throw new Error("Não foi possível atualizar o estoque.");
@@ -4154,11 +4291,21 @@ async function handleSaveAdminOrder(e) {
         alert("Este pedido já foi entregue. Reabra a entrega antes de alterar modelos, cores ou quantidades.");
         return;
       }
+      let updatedAllocations = existing.entrega.unidades;
+      if (existing.entrega.status !== "Entregue") {
+        try {
+          updatedAllocations = buildOrderUnitAllocations(validItems, editId, isDirectSale);
+        } catch (error) {
+          alert(error.message || "Não foi possível validar os veículos selecionados.");
+          return;
+        }
+      }
       const updated = normalizeOrder({
         ...existing,
         tipoRegistro,
         tipoCliente,
         dataPedido,
+        vendedor,
         status: statusComercial,
         lojista: {
           ...existing.lojista,
@@ -4176,30 +4323,44 @@ async function handleSaveAdminOrder(e) {
           faturamento: pagFaturamento,
           status: pagStatus
         },
-        itens: validItems,
+        entrega: {
+          ...existing.entrega,
+          ...(existing.entrega.status !== "Entregue" ? {
+            status: isDirectSale ? statusEntregaDireta : existing.entrega.status,
+            dataEntregaPrevista: isDirectSale ? dataEntregaPrevistaDireta : existing.entrega.dataEntregaPrevista,
+            unidades: updatedAllocations,
+            chassiUltimos5: updatedAllocations.map(unit => unit.chassi5).filter(Boolean).join(", "),
+            placa: updatedAllocations.map(unit => unit.placa).filter(Boolean).join(", ")
+          } : {})
+        },
+        itens: validItems.map(({ unitIds, ...item }) => item),
         totalUnits,
         totalValor
       });
       state.orders[idx] = updated;
       Storage.saveOrders(state.orders);
-      if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(updated, true);
-      showToast(`Pedido #${updated.id} atualizado!`);
+      const saved = typeof SupabaseDB !== "undefined" ? await SupabaseDB.updateOrder(updated, true) : null;
+      const syncFailed = typeof SupabaseDB !== "undefined" && SupabaseDB.isReady() && !saved;
+      showToast(syncFailed
+        ? `Pedido #${updated.id} atualizado neste navegador, mas não sincronizado. Confira o Supabase e execute a migração vendedor_nome do README.`
+        : `Pedido #${updated.id} atualizado!`);
     }
   } else {
     let directSaleAllocations = [];
-    if (isDirectSale) {
-      try {
-        directSaleAllocations = allocateDirectSaleUnits(validItems);
-      } catch (error) {
-        alert(error.message || "Não foi possível conferir o estoque para esta venda.");
-        return;
-      }
-    }
     const orderId = isDirectSale ? createDirectSaleCode() : "PED-" + Math.floor(10000 + Math.random() * 90000);
+    try {
+      directSaleAllocations = isDirectSale
+        ? allocateDirectSaleUnits(validItems, orderId)
+        : buildOrderUnitAllocations(validItems, orderId);
+    } catch (error) {
+      alert(error.message || "Não foi possível conferir os veículos selecionados.");
+      return;
+    }
     const newOrder = normalizeOrder({
       id: orderId,
       tipoRegistro,
       tipoCliente,
+      vendedor,
       data: new Date().toISOString(),
       dataPedido,
       status: statusComercial,
@@ -4219,18 +4380,18 @@ async function handleSaveAdminOrder(e) {
         status: pagStatus
       },
       entrega: {
-        status: isDirectSale ? "Entregue" : "Aguardando entrega",
+        status: isDirectSale ? statusEntregaDireta : "Aguardando entrega",
         lojaOrigem: "",
         dataRecebimento: "",
-        dataEntregaPrevista: "",
-        dataEntregue: isDirectSale ? dataEntregaDireta : "",
+        dataEntregaPrevista: isDirectSale ? dataEntregaPrevistaDireta : "",
+        dataEntregue: "",
         chassiUltimos5: directSaleAllocations.map(unit => unit.chassi5).filter(Boolean).join(", "),
         placa: directSaleAllocations.map(unit => unit.placa).filter(Boolean).join(", "),
         unidades: directSaleAllocations,
         extrasDia: [],
         observacoes: ""
       },
-      itens: validItems,
+      itens: validItems.map(({ unitIds, ...item }) => item),
       totalUnits,
       totalValor
     });
@@ -4242,12 +4403,15 @@ async function handleSaveAdminOrder(e) {
         alert(error.message || "Não foi possível registrar a venda direta.");
         return;
       }
-      showToast(`Venda direta #${newOrder.id} registrada e veículo baixado do estoque.`);
+      showToast(`Venda direta #${newOrder.id} registrada. O veículo foi reservado e aguarda a entrega.`);
     } else {
       state.orders.unshift(newOrder);
       Storage.saveOrders(state.orders);
-      if (typeof SupabaseDB !== "undefined") await SupabaseDB.saveOrder(newOrder);
-      showToast(`Pedido #${newOrder.id} cadastrado e enviado para Entregas!`);
+      const saved = typeof SupabaseDB !== "undefined" ? await SupabaseDB.saveOrder(newOrder) : null;
+      const syncFailed = typeof SupabaseDB !== "undefined" && SupabaseDB.isReady() && !saved;
+      showToast(syncFailed
+        ? `Pedido #${newOrder.id} salvo neste navegador, mas não sincronizado. Confira o Supabase e execute a migração vendedor_nome do README.`
+        : `Pedido #${newOrder.id} cadastrado e enviado para Entregas!`);
     }
   }
 
@@ -4302,6 +4466,7 @@ function renderSalesOrderUnitPicker(order) {
                 const details = [
                   unit.chassi ? `Chassi ...${String(unit.chassi).slice(-5)}` : "",
                   unit.placa ? `Placa ${unit.placa}` : "",
+                  unit.chassi || unit.placa ? "" : `Sem chassi/placa · ${unit.id}`,
                   unit.status
                 ].filter(Boolean).join(" · ");
                 return `<option value="${escapeHtml(unit.id)}" ${currentUnit?.id === unit.id ? "selected" : ""}>${escapeHtml(details || unit.modelo)}</option>`;
@@ -4418,6 +4583,7 @@ function renderAdminEntregas() {
       return (
         (o.id || "").toLowerCase().includes(query) ||
         (o.lojista.nome || "").toLowerCase().includes(query) ||
+        (o.vendedor || "").toLowerCase().includes(query) ||
         (o.entrega.lojaOrigem || "").toLowerCase().includes(query) ||
         (o.entrega.chassiUltimos5 || "").toLowerCase().includes(query) ||
         (o.entrega.placa || "").toLowerCase().includes(query) ||
@@ -4431,7 +4597,7 @@ function renderAdminEntregas() {
       <div class="bg-white p-10 text-center rounded-2xl border border-slate-200">
         <i data-lucide="truck" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
         <h4 class="text-sm font-bold text-slate-700">Nenhuma entrega encontrada</h4>
-        <p class="text-xs text-slate-400 mt-1">Os pedidos aparecem aqui e aguardam motos cadastradas no estoque para serem entregues.</p>
+        <p class="text-xs text-slate-400 mt-1">Pedidos e vendas diretas aparecem aqui para seleção de veículos e acompanhamento da entrega.</p>
       </div>
     `;
     lucide.createIcons();
@@ -4456,6 +4622,7 @@ function renderAdminEntregas() {
         `).join("")
       : "";
     const customerDetails = [
+      order.vendedor ? `Vendedor: ${order.vendedor}` : "",
       order.lojista.cnpj ? `CPF/CNPJ: ${order.lojista.cnpj}` : "",
       order.lojista.telefone ? `Telefone: ${order.lojista.telefone}` : "",
       [order.lojista.cidade, order.lojista.uf].filter(Boolean).join(" - "),
@@ -4613,7 +4780,7 @@ function renderAdminEntregues() {
     })
     .filter(({ unit, order, customer }) => !query || [
       customer, unit.modelo, unit.cor, unit.placa, unit.chassi, unit.pedidoCodigo,
-      order?.lojista?.responsavel, unit.cidadeDestino
+      order?.lojista?.responsavel, order?.vendedor, unit.cidadeDestino
     ].join(" ").toLowerCase().includes(query))
     .sort((a, b) => (b.dataEntrega || "").localeCompare(a.dataEntrega || ""));
   if (badge) badge.textContent = state.unidades.filter(unit => unit.status === "Entregue").length;
@@ -4624,7 +4791,7 @@ function renderAdminEntregues() {
   container.innerHTML = `<div class="overflow-x-auto">
     <table class="w-full min-w-[900px] text-left text-xs">
       <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] font-bold">
-        <tr><th class="py-3 px-3">Data da entrega</th><th class="py-3 px-3">Modelo / Cor</th><th class="py-3 px-3">Placa / Chassi</th><th class="py-3 px-3">Cliente / Loja</th><th class="py-3 px-3">Viagem</th><th class="py-3 px-3">Pedido</th><th class="py-3 px-3">Ação</th></tr>
+        <tr><th class="py-3 px-3">Data da entrega</th><th class="py-3 px-3">Modelo / Cor</th><th class="py-3 px-3">Placa / Chassi</th><th class="py-3 px-3">Cliente / Loja</th><th class="py-3 px-3">Vendedor</th><th class="py-3 px-3">Viagem</th><th class="py-3 px-3">Pedido</th><th class="py-3 px-3">Ação</th></tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
         ${deliveredUnits.map(({ unit, order, customer, dataEntrega }) => {
@@ -4635,6 +4802,7 @@ function renderAdminEntregues() {
             <td class="py-3 px-3"><strong>${escapeHtml(unit.modelo || "—")}</strong><span class="block text-slate-500">${escapeHtml(unit.cor || "")}</span></td>
             <td class="py-3 px-3 font-mono">${escapeHtml(unit.placa || "—")}<span class="block text-slate-500">...${escapeHtml(String(unit.chassi || "").slice(-5))}</span></td>
             <td class="py-3 px-3">${escapeHtml(customer)}<span class="block text-slate-500">${escapeHtml(unit.cidadeDestino || order?.lojista?.cidade || "")}</span></td>
+            <td class="py-3 px-3">${escapeHtml(order?.vendedor || "—")}</td>
             <td class="py-3 px-3">${unit.viagemNumero ? `Viagem ${escapeHtml(unit.viagemNumero)}` : "—"}<span class="block text-slate-500">${formatDateBR(unit.viagemData)}</span></td>
             <td class="py-3 px-3 font-mono">${escapeHtml(unit.pedidoCodigo || "—")}</td>
             <td class="py-3 px-3">
@@ -4814,6 +4982,7 @@ function renderEntregaUnidadesRows(order) {
               const details = [
                 unit.chassi ? `Chassi ...${String(unit.chassi).slice(-5)}` : "",
                 unit.placa ? `Placa ${unit.placa}` : "",
+                unit.chassi || unit.placa ? "" : `Sem chassi/placa · ${unit.id}`,
                 unit.cor || ""
               ].filter(Boolean).join(" · ");
               return `<option value="${escapeHtml(unit.id)}" ${selectedUnit?.id === unit.id ? "selected" : ""}>${escapeHtml(details || `${unit.modelo} · ${unit.status}`)}</option>`;
@@ -5167,7 +5336,7 @@ function getFilteredReportOrders() {
 
   return state.orders.filter(o => {
     if (o.status === "Cancelado") return false;
-    const nomeLoja = `${o.lojista.nome} ${o.lojista.responsavel}`.toLowerCase();
+    const nomeLoja = `${o.lojista.nome} ${o.lojista.responsavel} ${o.vendedor}`.toLowerCase();
     if (lojaQ && !nomeLoja.includes(lojaQ)) return false;
 
     const dPed = o.dataPedido || (o.data ? o.data.slice(0, 10) : "");
@@ -5201,7 +5370,7 @@ function getFilteredReportDeliveredUnits() {
       const order = ordersById.get(unit.pedidoCodigo);
       const customer = unit.loja || unit.cliente || order?.lojista?.nome || "";
       const responsible = order?.lojista?.responsavel || "";
-      return !lojaQ || `${customer} ${responsible} ${unit.modelo}`.toLowerCase().includes(lojaQ);
+      return !lojaQ || `${customer} ${responsible} ${order?.vendedor || ""} ${unit.modelo}`.toLowerCase().includes(lojaQ);
     })
     .sort((a, b) => (b.dataEntrega || "").localeCompare(a.dataEntrega || ""));
 }
@@ -5215,13 +5384,14 @@ function renderDeliveredUnitsReport(container) {
   const ordersById = new Map((state.orders || []).map(order => [order.id, normalizeOrder(order)]));
   container.innerHTML = `
     <div class="overflow-x-auto">
-      <table class="w-full min-w-[640px] text-left text-xs">
+      <table class="w-full min-w-[760px] text-left text-xs">
         <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] font-bold">
           <tr>
             <th class="py-2.5 px-3">Data da entrega</th>
             <th class="py-2.5 px-3">Modelo / Cor</th>
             <th class="py-2.5 px-3">Placa</th>
             <th class="py-2.5 px-3">Cliente ou loja</th>
+            <th class="py-2.5 px-3">Vendedor</th>
             <th class="py-2.5 px-3">Pedido / Venda</th>
           </tr>
         </thead>
@@ -5234,6 +5404,7 @@ function renderDeliveredUnitsReport(container) {
               <td class="py-2.5 px-3"><strong>${escapeHtml(unit.modelo || "—")}</strong><span class="block text-slate-500">${escapeHtml(unit.cor || "")}</span></td>
               <td class="py-2.5 px-3 font-mono font-bold">${escapeHtml(unit.placa || "—")}</td>
               <td class="py-2.5 px-3">${escapeHtml(customer)}</td>
+              <td class="py-2.5 px-3">${escapeHtml(order?.vendedor || "—")}</td>
               <td class="py-2.5 px-3 font-mono">${escapeHtml(unit.pedidoCodigo || "—")}</td>
             </tr>`;
           }).join("")}
@@ -5252,7 +5423,9 @@ function renderAdminRelatorios() {
 
   // Atualiza sugestões de lojas no datalist
   if (datalist) {
-    const uniqueLojas = [...new Set((state.orders || []).map(o => (o.lojista?.nome || "").trim()).filter(Boolean))].sort();
+    const uniqueLojas = [...new Set((state.orders || []).flatMap(order =>
+      [order.lojista?.nome || "", order.vendedor || ""].map(value => value.trim()).filter(Boolean)
+    ))].sort();
     datalist.innerHTML = uniqueLojas.map(l => `<option value="${escapeHtml(l)}">`).join("");
   }
 
@@ -5339,6 +5512,7 @@ function renderAdminRelatorios() {
           <tr>
             <th class="py-2.5 px-3">Data / Registro</th>
             <th class="py-2.5 px-3">Nome / Loja</th>
+            <th class="py-2.5 px-3">Vendedor</th>
             <th class="py-2.5 px-3">Qtd</th>
             <th class="py-2.5 px-3">Modelos e Cores</th>
             <th class="py-2.5 px-3">Pagamento</th>
@@ -5360,6 +5534,7 @@ function renderAdminRelatorios() {
                   ${o.tipoRegistro === "venda_direta" ? `<span class="block text-[10px] font-bold text-emerald-700">Venda direta</span>` : ""}
                 </td>
                 <td class="py-2.5 px-3 font-bold text-slate-900">${escapeHtml(o.lojista.nome)}</td>
+                <td class="py-2.5 px-3">${escapeHtml(o.vendedor || "—")}</td>
                 <td class="py-2.5 px-3 font-bold text-red-600">${totalUn}</td>
                 <td class="py-2.5 px-3">
                   ${allItems.map(i => `<div class="text-[11px]"><strong>${i.quantidade}x</strong> ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})${i.isExtra ? ' <span class="text-blue-600 font-bold">[+Dia]</span>' : ""}</div>`).join("")}
@@ -5395,6 +5570,7 @@ function renderAdminRelatorios() {
               <strong class="text-slate-900">${escapeHtml(o.lojista.nome)}</strong>
               <span class="font-mono text-[11px] text-slate-500">${formatDateBR(o.dataPedido)}</span>
             </div>
+            <div class="text-[11px] text-slate-500">Vendedor: <strong class="text-slate-700">${escapeHtml(o.vendedor || "—")}</strong></div>
             <div class="space-y-0.5 text-slate-700">
               ${allItems.map(i => `<div><strong>${i.quantidade}x</strong> ${escapeHtml(i.nome)} (${escapeHtml(i.cor || "Padrão")})${i.isExtra ? " [+Extra]" : ""}</div>`).join("")}
             </div>
@@ -5434,6 +5610,7 @@ function exportReportCSV() {
     "Tipo de Registro",
     "Data Pedido",
     "Nome ou Loja",
+    "Vendedor",
     "Qtd Total Motos",
     "Modelos e Cores",
     "Pagamento Momento",
@@ -5459,6 +5636,7 @@ function exportReportCSV() {
       o.tipoRegistro === "venda_direta" ? "Venda direta" : "Pedido",
       formatDateBR(o.dataPedido),
       o.lojista.nome,
+      o.vendedor || "",
       getOrderCombinedUnits(o),
       modelosCores,
       getPaymentMomentLabel(pag.momento),
@@ -5476,7 +5654,7 @@ function exportReportCSV() {
   });
 
   const ordersById = new Map((state.orders || []).map(order => [order.id, normalizeOrder(order)]));
-  const deliveryHeaders = ["Data Entrega", "Modelo", "Cor", "Placa", "Chassi (5 ultimos)", "Cliente ou Loja", "Codigo Pedido"];
+  const deliveryHeaders = ["Data Entrega", "Modelo", "Cor", "Placa", "Chassi (5 ultimos)", "Cliente ou Loja", "Vendedor", "Codigo Pedido"];
   const deliveryRows = deliveredUnits.map(unit => {
     const order = ordersById.get(unit.pedidoCodigo);
     return [
@@ -5486,6 +5664,7 @@ function exportReportCSV() {
       unit.placa || "",
       String(unit.chassi || "").slice(-5),
       unit.loja || unit.cliente || order?.lojista?.nome || "",
+      order?.vendedor || "",
       unit.pedidoCodigo || ""
     ].map(csvCell).join(";");
   });
