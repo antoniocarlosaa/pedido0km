@@ -154,6 +154,16 @@ Para habilitar o controle seguro das unidades, as reservas automáticas de estoq
 2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor. A consulta pública de documentos e o controle de unidades dependem dessas variáveis, da tabela `unidades_motos` e do bucket privado `documentos-motos`; salvar somente a URL e a chave anon nos ajustes do catálogo não habilita essas APIs. A API `/api/pix` usa as variáveis para sincronizar os dados de pagamento e mostrá-los aos clientes em outros dispositivos.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 
+Se o login mostrar `PGRST204` informando que não encontrou `viagem_data` em `unidades_motos`, atualize somente essas colunas no SQL Editor e solicite a atualização do cache do PostgREST:
+```sql
+ALTER TABLE public.unidades_motos
+    ADD COLUMN IF NOT EXISTS viagem_numero VARCHAR(40) NOT NULL DEFAULT '';
+ALTER TABLE public.unidades_motos
+    ADD COLUMN IF NOT EXISTS viagem_data DATE;
+NOTIFY pgrst, 'reload schema';
+```
+Após executar com sucesso, aguarde alguns segundos e entre novamente no painel. O `supabase_schema.sql` também envia essa notificação ao final da execução.
+
 No primeiro acesso administrativo, altere a senha local em **Ajustes** para o mesmo valor forte de `ADMIN_PIN`. Essa senha local é usada para entrar na interface; a API também confere o segredo no servidor antes de ler ou gravar os dados internos.
 
 Os endpoints `/api/unidades`, `/api/valores` e `/api/pix` funcionam como Vercel Functions. A leitura pública de `/api/pix` retorna somente a chave, o banco e o favorecido; a gravação exige a senha administrativa validada no servidor. Sem as variáveis, os dados PIX ficam salvos apenas no navegador atual e não são compartilhados com os clientes.

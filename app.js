@@ -3394,12 +3394,17 @@ function renderAdminPedidos() {
                   <span class="text-slate-500 font-mono">${formatMoney(it.precoUnitario)} un.</span>
                   <span class="font-bold text-red-600 font-mono ml-2">= ${formatMoney(it.quantidade * it.precoUnitario)}</span>
                 </div>
-                ${!it.isExtra ? `
+                ${it.isExtra ? `
+                  <div class="flex items-center gap-1">
+                    <button type="button" onclick="editAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex - order.itens.length}, true)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[10px] font-bold">Editar extra</button>
+                    <button type="button" onclick="deleteAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex - order.itens.length}, true)" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded-md text-[10px] font-bold">Excluir 1 extra</button>
+                  </div>
+                ` : `
                   <div class="flex items-center gap-1">
                     <button type="button" onclick="editAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[10px] font-bold">Editar veículo</button>
                     <button type="button" onclick="deleteAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded-md text-[10px] font-bold">Excluir 1 unidade</button>
                   </div>
-                ` : ""}
+                `}
               </div>
             `).join("")}
           </div>
@@ -3451,9 +3456,21 @@ function renderAdminPedidos() {
   lucide.createIcons();
 }
 
-function editAdminOrderVehicle(orderId, itemIndex) {
-  const order = state.orders.find(candidate => candidate.id === orderId);
-  if (!order || order.entrega?.status === "Entregue") return;
+async function editAdminOrderVehicle(orderId, itemIndex, isExtra = false) {
+  let order = state.orders.find(candidate => candidate.id === orderId);
+  if (!order) return;
+  if (order.entrega?.status === "Entregue") {
+    if (!isExtra || !confirm("A entrega será reaberta para editar esta moto extra. Deseja continuar?")) return;
+    if (!(await quickResetDelivery(orderId))) return;
+    order = state.orders.find(candidate => candidate.id === orderId);
+    if (!order) return;
+  }
+  if (isExtra) {
+    if (!order.entrega?.extrasDia?.[itemIndex]) return;
+    openAdminEntregaModal(orderId);
+    requestAnimationFrame(() => editEntregaExtraUnit(itemIndex));
+    return;
+  }
   openAdminOrderModal(orderId);
   requestAnimationFrame(() => {
     const row = document.querySelector(`#adminOrderItemsList [data-order-item-index="${itemIndex}"]`);
@@ -3462,36 +3479,55 @@ function editAdminOrderVehicle(orderId, itemIndex) {
   });
 }
 
-async function deleteAdminOrderVehicle(orderId, itemIndex) {
+async function deleteAdminOrderVehicle(orderId, itemIndex, isExtra = false) {
   if (!(await inventorySyncPromise)) {
     showToast("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
     return;
   }
   const orderIndex = state.orders.findIndex(candidate => candidate.id === orderId);
   if (orderIndex < 0) return;
-  const order = normalizeOrder(state.orders[orderIndex]);
-  const item = order.itens[itemIndex];
-  if (!item || order.entrega.status === "Entregue") {
+  let order = normalizeOrder(state.orders[orderIndex]);
+  const item = isExtra ? order.entrega.extrasDia[itemIndex] : order.itens[itemIndex];
+  if (!item || (order.entrega.status === "Entregue" && !isExtra)) {
     showToast("Não é possível excluir uma unidade de um pedido já entregue.");
     return;
   }
-  if (!confirm(`Excluir 1 unidade de ${item.nome} (${item.cor || "cor definida na compra"}) do pedido #${order.id}?`)) return;
+  const wasDelivered = order.entrega.status === "Entregue";
+  const confirmation = wasDelivered
+    ? `A entrega será reaberta e 1 unidade extra de ${item.nome} (${item.cor || "cor definida na compra"}) será removida. Continuar?`
+    : `Excluir 1 ${isExtra ? "unidade extra" : "unidade"} de ${item.nome} (${item.cor || "cor definida na compra"}) do pedido #${order.id}?`;
+  if (!confirm(confirmation)) return;
+  if (wasDelivered && !(await quickResetDelivery(orderId))) return;
 
-  if (item.quantidade > 1) item.quantidade--;
-  else order.itens.splice(itemIndex, 1);
+  const latestIndex = state.orders.findIndex(candidate => candidate.id === orderId);
+  if (latestIndex < 0) return;
+  order = normalizeOrder(state.orders[latestIndex]);
+  const items = isExtra ? order.entrega.extrasDia : order.itens;
+  const latestItem = items[itemIndex];
+  if (!latestItem) return;
+
+  if (latestItem.quantidade > 1) latestItem.quantidade--;
+  else items.splice(itemIndex, 1);
   order.totalUnits = getOrderCombinedUnits(order);
   order.totalValor = getOrderCombinedValor(order);
+  if (isExtra && order.entrega.extrasDia.length === 0 && order.entrega.status === "Comprou mais no dia") {
+    order.entrega.status = "Aguardando entrega";
+  }
   if (order.totalUnits === 0) order.status = "Cancelado";
-  state.orders[orderIndex] = order;
+  state.orders[latestIndex] = order;
   Storage.saveOrders(state.orders);
 
   try {
     if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(order, false);
     await reconcileInventoryReservations();
+    renderAdminUnidades();
+    renderAdminEntregas();
+    renderAdminPedidos();
+    renderAdminEntregues();
     renderAdminRelatorios();
     showToast(order.totalUnits === 0
       ? `O pedido #${order.id} ficou sem veículos e foi cancelado.`
-      : `Uma unidade de ${item.nome} foi removida do pedido #${order.id}.`);
+      : `Uma ${isExtra ? "unidade extra" : "unidade"} de ${latestItem.nome} foi removida do pedido #${order.id}.`);
   } catch (error) {
     console.error("Erro ao excluir unidade do pedido:", error);
     showToast(`A unidade foi removida localmente, mas não foi possível sincronizar: ${error.message || "erro inesperado."}`);
@@ -4456,7 +4492,10 @@ function renderAdminEntregas() {
               ${!it.isExtra ? `
                 <button type="button" onclick="editAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="rounded bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700 hover:bg-white">Editar</button>
                 <button type="button" onclick="deleteAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex})" class="rounded bg-red-50 px-1.5 py-0.5 text-[9px] font-bold text-red-700 hover:bg-red-100">Excluir 1</button>
-              ` : ""}
+              ` : `
+                <button type="button" onclick="editAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex - order.itens.length}, true)" class="rounded bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-slate-700 hover:bg-white">Editar extra</button>
+                <button type="button" onclick="deleteAdminOrderVehicle('${escapeHtml(order.id)}', ${itemIndex - order.itens.length}, true)" class="rounded bg-red-50 px-1.5 py-0.5 text-[9px] font-bold text-red-700 hover:bg-red-100">Excluir 1</button>
+              `}
             </span>
           `).join("")}
         </div>
@@ -4540,6 +4579,21 @@ function renderAdminEntregas() {
   lucide.createIcons();
 }
 
+function getDeliveredExtraIndex(order, unitId) {
+  const normalized = normalizeOrder(order);
+  const allocationIndex = normalized.entrega.unidades.findIndex(allocation => allocation.unitId === unitId);
+  if (allocationIndex < 0) return -1;
+  const baseUnits = normalized.itens.reduce((total, item) => total + (Number(item.quantidade) || 0), 0);
+  let extraOffset = allocationIndex - baseUnits;
+  if (extraOffset < 0) return -1;
+  for (let index = 0; index < normalized.entrega.extrasDia.length; index++) {
+    const quantity = Number(normalized.entrega.extrasDia[index].quantidade) || 0;
+    if (extraOffset < quantity) return index;
+    extraOffset -= quantity;
+  }
+  return -1;
+}
+
 function renderAdminEntregues() {
   const container = document.getElementById("adminEntreguesContainer");
   if (!container) return;
@@ -4573,7 +4627,9 @@ function renderAdminEntregues() {
         <tr><th class="py-3 px-3">Data da entrega</th><th class="py-3 px-3">Modelo / Cor</th><th class="py-3 px-3">Placa / Chassi</th><th class="py-3 px-3">Cliente / Loja</th><th class="py-3 px-3">Viagem</th><th class="py-3 px-3">Pedido</th><th class="py-3 px-3">Ação</th></tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
-        ${deliveredUnits.map(({ unit, order, customer, dataEntrega }) => `
+        ${deliveredUnits.map(({ unit, order, customer, dataEntrega }) => {
+          const extraIndex = order ? getDeliveredExtraIndex(order, unit.id) : -1;
+          return `
           <tr class="align-top">
             <td class="py-3 px-3 whitespace-nowrap">${formatDateBR(dataEntrega)}</td>
             <td class="py-3 px-3"><strong>${escapeHtml(unit.modelo || "—")}</strong><span class="block text-slate-500">${escapeHtml(unit.cor || "")}</span></td>
@@ -4581,9 +4637,18 @@ function renderAdminEntregues() {
             <td class="py-3 px-3">${escapeHtml(customer)}<span class="block text-slate-500">${escapeHtml(unit.cidadeDestino || order?.lojista?.cidade || "")}</span></td>
             <td class="py-3 px-3">${unit.viagemNumero ? `Viagem ${escapeHtml(unit.viagemNumero)}` : "—"}<span class="block text-slate-500">${formatDateBR(unit.viagemData)}</span></td>
             <td class="py-3 px-3 font-mono">${escapeHtml(unit.pedidoCodigo || "—")}</td>
-            <td class="py-3 px-3">${order ? `<button type="button" onclick="quickResetDelivery('${escapeHtml(order.id)}')" class="text-amber-700 font-bold hover:underline">Reabrir entrega</button>` : "—"}</td>
+            <td class="py-3 px-3">
+              ${order ? `<div class="flex flex-col items-start gap-1">
+                <button type="button" onclick="quickResetDelivery('${escapeHtml(order.id)}')" class="text-amber-700 font-bold hover:underline">Reabrir entrega</button>
+                ${extraIndex >= 0 ? `
+                  <button type="button" onclick="editAdminOrderVehicle('${escapeHtml(order.id)}', ${extraIndex}, true)" class="text-slate-700 font-bold hover:underline">Editar extra</button>
+                  <button type="button" onclick="deleteAdminOrderVehicle('${escapeHtml(order.id)}', ${extraIndex}, true)" class="text-red-700 font-bold hover:underline">Excluir esta unidade extra</button>
+                ` : ""}
+              </div>` : "—"}
+            </td>
           </tr>
-        `).join("")}
+        `;
+        }).join("")}
       </tbody>
     </table>
   </div>`;
@@ -4612,30 +4677,32 @@ async function quickMarkDelivered(orderId) {
 async function quickResetDelivery(orderId) {
   if (!(await inventorySyncPromise)) {
     showToast("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
-    return;
+    return false;
   }
   const order = state.orders.find(o => o.id === orderId);
-  if (!order) return;
+  if (!order) return false;
   try {
     await restoreOrderUnitsToStock(orderId);
   } catch (error) {
     alert(error.message || "Não foi possível reabrir a entrega.");
-    return;
+    return false;
   }
   order.entrega.status = "Aguardando entrega";
   order.entrega.dataEntregue = "";
   Storage.saveOrders(state.orders);
-  if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(order, false);
   try {
+    if (typeof SupabaseDB !== "undefined") await SupabaseDB.updateOrder(order, false);
     await reconcileInventoryReservations();
   } catch (error) {
-    alert(`Entrega reaberta, mas não foi possível sincronizar as reservas. ${error.message || ""}`);
+    alert(`Entrega reaberta localmente, mas não foi possível sincronizar com o banco e as reservas. ${error.message || ""}`);
+    return false;
   }
   showToast(`Entrega #${orderId} reaberta.`);
   renderAdminUnidades();
   renderAdminEntregas();
   renderAdminPedidos();
   renderAdminRelatorios();
+  return true;
 }
 
 function quickTogglePaymentStatus(orderId) {
@@ -4805,9 +4872,9 @@ function toggleEntregaExtrasSection() {
     dataEntEl.value = getTodayISO();
   }
 
-  if (status === "Comprou mais no dia") {
+  if (status === "Comprou mais no dia" || entregaDraftExtras.length > 0) {
     sec.classList.remove("hidden");
-    if (entregaDraftExtras.length === 0) {
+    if (status === "Comprou mais no dia" && entregaDraftExtras.length === 0) {
       entregaDraftExtras.push(createEmptyOrderItemDraft());
       renderEntregaExtraRows();
     }
@@ -4823,7 +4890,40 @@ function addEntregaExtraRow() {
 
 function removeEntregaExtraRow(idx) {
   entregaDraftExtras.splice(idx, 1);
+  if (!entregaDraftExtras.length && document.getElementById("entregaStatusSelect").value === "Comprou mais no dia") {
+    document.getElementById("entregaStatusSelect").value = "Aguardando entrega";
+    toggleEntregaExtrasSection();
+  }
   renderEntregaExtraRows();
+}
+
+function removeEntregaExtraUnit(idx) {
+  const item = entregaDraftExtras[idx];
+  if (!item) return;
+  if (Number(item.quantidade) > 1) item.quantidade--;
+  else entregaDraftExtras.splice(idx, 1);
+  if (!entregaDraftExtras.length && document.getElementById("entregaStatusSelect").value === "Comprou mais no dia") {
+    document.getElementById("entregaStatusSelect").value = "Aguardando entrega";
+    toggleEntregaExtrasSection();
+  }
+  renderEntregaExtraRows();
+}
+
+function editEntregaExtraUnit(idx) {
+  const item = entregaDraftExtras[idx];
+  if (!item) return;
+  let editIndex = idx;
+  if (Number(item.quantidade) > 1) {
+    item.quantidade--;
+    entregaDraftExtras.splice(idx + 1, 0, { ...item, quantidade: 1 });
+    editIndex++;
+    renderEntregaExtraRows();
+  }
+  requestAnimationFrame(() => {
+    const row = document.querySelector(`#entregaExtrasList [data-entrega-extra-index="${editIndex}"]`);
+    row?.scrollIntoView({ behavior: "smooth", block: "center" });
+    row?.querySelectorAll("select")[1]?.focus();
+  });
 }
 
 function updateEntregaExtraField(idx, field, value) {
@@ -4872,8 +4972,8 @@ function renderEntregaExtraRows() {
     const colorOptions = getPurchaseColorsForModel(matched);
     item.cor = getCanonicalOrderColor(item, colorOptions);
     return `
-      <div class="bg-white p-2.5 rounded-xl border border-blue-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-        <div class="sm:col-span-5">
+      <div data-entrega-extra-index="${idx}" class="bg-white p-2.5 rounded-xl border border-blue-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+        <div class="sm:col-span-4">
           <label class="block text-[10px] font-bold text-slate-500 mb-1">Modelo Extra</label>
           <select onchange="updateEntregaExtraField(${idx}, 'motoSelect', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
             ${state.motos.map(m => `<option value="${escapeHtml(m.id)}" ${matched && matched.id === m.id ? "selected" : ""}>${escapeHtml(m.nome)}</option>`).join("")}
@@ -4888,16 +4988,18 @@ function renderEntregaExtraRows() {
             ${colorOptions.map(color => `<option value="${escapeHtml(color)}" ${normalizeInventoryText(color) === normalizeInventoryText(item.cor) ? "selected" : ""}>${escapeHtml(color)}</option>`).join("")}
           </select>
         </div>
-        <div class="sm:col-span-2">
+        <div class="sm:col-span-1">
           <label class="block text-[10px] font-bold text-slate-500 mb-1">Qtd</label>
           <input type="number" min="1" value="${item.quantidade}" oninput="updateEntregaExtraField(${idx}, 'quantidade', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold">
         </div>
-        <div class="sm:col-span-2 flex items-center gap-1">
-          <div class="flex-1">
-            <label class="block text-[10px] font-bold text-slate-500 mb-1">Valor</label>
-            <input type="number" step="0.01" min="0" value="${item.precoUnitario}" oninput="updateEntregaExtraField(${idx}, 'precoUnitario', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono">
-          </div>
-          <button type="button" onclick="removeEntregaExtraRow(${idx})" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg" title="Remover">
+        <div class="sm:col-span-2">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Valor</label>
+          <input type="number" step="0.01" min="0" value="${item.precoUnitario}" oninput="updateEntregaExtraField(${idx}, 'precoUnitario', this.value)" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono">
+        </div>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-1">
+          <button type="button" onclick="editEntregaExtraUnit(${idx})" class="px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold" title="Separar uma unidade para edição">Editar 1</button>
+          <button type="button" onclick="removeEntregaExtraUnit(${idx})" class="px-2 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-[10px] font-bold" title="Excluir uma unidade extra">Excluir 1</button>
+          <button type="button" onclick="removeEntregaExtraRow(${idx})" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg" title="Remover toda a linha extra">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -4966,9 +5068,7 @@ async function handleSaveAdminEntrega(e) {
     alert("Para adicionar uma moto extra, selecione uma cor de veículo já cadastrada em Compras.");
     return;
   }
-  const validExtras = statusEntrega === "Comprou mais no dia"
-    ? submittedExtras
-    : (order.entrega.extrasDia || []);
+  const validExtras = submittedExtras;
 
   order.pagamento = {
     momento: pagMomento,

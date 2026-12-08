@@ -306,3 +306,5 @@ CREATE POLICY "Update fotos motos"
 ON storage.objects FOR UPDATE
 TO anon, authenticated
 USING (bucket_id = 'motos-imagens');
+
+NOTIFY pgrst, 'reload schema';
