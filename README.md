@@ -67,7 +67,7 @@ Atendendo exatamente à necessidade de revenda e faturamento B2B:
   - **Endereço da Loja**
   - **Observações Comerciais** (preferência de cores, prazos, etc.)
 - Escolha entre pagamento imediato via PIX ou pagamento na entrega. A chave PIX, banco e favorecido são cadastrados em **Painel Admin > Ajustes** e exibidos no checkout para pagamento imediato.
-- No checkout, o preço para faturar ou o preço faturado é aplicado conforme a escolha. Pagamento na entrega sempre usa o preço faturado; pagamento imediato com faturamento "Pra faturar" usa o preço para faturar.
+- Na tela **Meu Pedido Comercial**, o cliente escolhe pagamento e faturamento antes de avançar. Pagamento na entrega sempre usa o preço faturado; pagamento imediato com faturamento "Pra faturar" usa o preço para faturar.
 - Se não conseguir concluir o checkout, o cliente pode salvar o pedido para análise administrativa. Ele aparece no painel com status **Em análise** para a equipe completar e finalizar.
 - O checkout informa que, se o faturamento for feito no nome do cliente, ele deve enviar o documento pelo WhatsApp comercial.
 - Ao clicar em **Enviar Pedido Comercial**:

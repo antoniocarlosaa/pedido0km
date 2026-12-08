@@ -848,7 +848,7 @@ function updateCartBadge() {
 }
 
 function openCart() {
-  renderCartItems();
+  updateCheckoutPricing();
   const drawer = document.getElementById("cartDrawer");
   drawer.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
@@ -1035,7 +1035,8 @@ function renderCartItems() {
 // ============================================================================
 function updateCheckoutPricing() {
   const pagamento = document.getElementById("lojaPagMomento").value;
-  const faturamento = document.getElementById("lojaPagFaturamento").value;
+  const faturamentoSelect = document.getElementById("lojaPagFaturamento");
+  const faturamento = faturamentoSelect.value;
   const priceRule = document.getElementById("checkoutPriceRule");
 
   state.cart = state.cart.map(item => {
@@ -1056,6 +1057,10 @@ function updateCheckoutPricing() {
   const totalValor = state.cart.reduce((sum, item) => sum + (item.precoUnitario * item.quantidade), 0);
   document.getElementById("checkoutSummaryUnits").textContent = `${totalUnits} motocicletas 0 KM`;
   document.getElementById("checkoutSummaryTotal").textContent = formatMoney(totalValor);
+  document.getElementById("checkoutPaymentChoice").textContent = getPaymentMomentLabel(pagamento);
+  document.getElementById("checkoutFaturamentoChoice").textContent = faturamentoSelect.options[faturamentoSelect.selectedIndex].text;
+  document.getElementById("checkoutAppliedPriceChoice").textContent =
+    pagamento === "Na entrega" || faturamento !== "Pra faturar" ? "Preço faturado" : "Preço para faturar";
   priceRule.textContent = pagamento === "Na entrega"
     ? "Pagamento na entrega: será aplicado o preço do veículo já faturado."
     : faturamento === "Pra faturar"
