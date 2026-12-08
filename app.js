@@ -886,6 +886,7 @@ function addToCart(moto, quantidade = 1, cor = "") {
       ano: moto.ano,
       precoUnitario: moto.precoFaturado,
       precoParaFaturar: moto.precoParaFaturar,
+      precoFaturado: moto.precoFaturado,
       quantidade: quantidade,
       cor: chosenColor,
       foto: (moto.photos && moto.photos.length > 0) ? moto.photos[0] : ""
@@ -1032,6 +1033,36 @@ function renderCartItems() {
 // ============================================================================
 // CHECKOUT E FINALIZAÇÃO DO PEDIDO (IDENTIFICAÇÃO DO LOJISTA)
 // ============================================================================
+function updateCheckoutPricing() {
+  const pagamento = document.getElementById("lojaPagMomento").value;
+  const faturamento = document.getElementById("lojaPagFaturamento").value;
+  const priceRule = document.getElementById("checkoutPriceRule");
+
+  state.cart = state.cart.map(item => {
+    const moto = state.motos.find(candidate => candidate.id === item.id);
+    const precoParaFaturar = Number(moto?.precoParaFaturar ?? item.precoParaFaturar ?? item.precoUnitario) || 0;
+    const precoFaturado = Number(moto?.precoFaturado ?? item.precoFaturado ?? item.precoUnitario) || 0;
+    const precoUnitario = pagamento === "Na entrega" || faturamento !== "Pra faturar"
+      ? precoFaturado
+      : precoParaFaturar;
+
+    return { ...item, precoParaFaturar, precoFaturado, precoUnitario };
+  });
+
+  Storage.saveCart(state.cart);
+  renderCartItems();
+
+  const totalUnits = state.cart.reduce((sum, item) => sum + item.quantidade, 0);
+  const totalValor = state.cart.reduce((sum, item) => sum + (item.precoUnitario * item.quantidade), 0);
+  document.getElementById("checkoutSummaryUnits").textContent = `${totalUnits} motocicletas 0 KM`;
+  document.getElementById("checkoutSummaryTotal").textContent = formatMoney(totalValor);
+  priceRule.textContent = pagamento === "Na entrega"
+    ? "Pagamento na entrega: será aplicado o preço do veículo já faturado."
+    : faturamento === "Pra faturar"
+      ? "Faturamento escolhido: será aplicado o preço para faturar, com pagamento imediato via PIX."
+      : "Faturamento escolhido: será aplicado o preço do veículo já faturado.";
+}
+
 function openCheckout() {
   if (state.cart.length === 0) {
     showToast("Adicione ao menos uma moto ao pedido primeiro.");
@@ -1039,12 +1070,7 @@ function openCheckout() {
   }
   closeCart();
 
-  const totalUnits = state.cart.reduce((s, i) => s + i.quantidade, 0);
-  const totalValor = state.cart.reduce((s, i) => s + (i.precoUnitario * i.quantidade), 0);
-
-  document.getElementById("checkoutSummaryUnits").textContent = `${totalUnits} motocicletas 0 KM`;
-  document.getElementById("checkoutSummaryTotal").textContent = formatMoney(totalValor);
-
+  updateCheckoutPricing();
   updateCheckoutPaymentInfo();
   const modal = document.getElementById("modalCheckout");
   modal.classList.remove("hidden");
@@ -1089,8 +1115,13 @@ function updateCheckoutPaymentInfo() {
 }
 
 // Submissão do Pedido Comercial
-function handleOrderSubmit(e) {
-  e.preventDefault();
+function handleOrderSubmit(e, saveForReview = false) {
+  if (e) e.preventDefault();
+
+  if (state.cart.length === 0) {
+    alert("Adicione ao menos uma moto ao pedido antes de continuar.");
+    return;
+  }
 
   const lojaNome = document.getElementById("lojaNome").value.trim();
   const lojaResponsavel = document.getElementById("lojaResponsavel").value.trim();
@@ -1105,11 +1136,11 @@ function handleOrderSubmit(e) {
   const pagMomento = pagMomentoEl ? pagMomentoEl.value : "Na entrega";
   const pagFaturamento = pagFaturamentoEl ? pagFaturamentoEl.value : "Pra faturar";
 
-  if (!lojaNome || !lojaResponsavel || !lojaTelefone || !lojaCidade || !lojaUF || !lojaEndereco) {
+  if (!saveForReview && (!lojaNome || !lojaResponsavel || !lojaTelefone || !lojaCidade || !lojaUF || !lojaEndereco)) {
     alert("Por favor, preencha todos os campos obrigatórios (*).");
     return;
   }
-  if (pagMomento === "Adiantado" && (state.pixConfigLoading || !state.config.pixKey || !state.config.pixBank || !state.config.pixBeneficiary)) {
+  if (!saveForReview && pagMomento === "Adiantado" && (state.pixConfigLoading || !state.config.pixKey || !state.config.pixBank || !state.config.pixBeneficiary)) {
     alert(state.pixConfigLoading
       ? "Aguarde o carregamento dos dados para pagamento via PIX."
       : "Os dados para pagamento via PIX ainda não foram cadastrados. Escolha pagar na entrega ou entre em contato com a loja.");
@@ -1126,7 +1157,7 @@ function handleOrderSubmit(e) {
     id: orderId,
     data: new Date().toISOString(),
     dataPedido: todayISO,
-    status: "Recebido",
+    status: saveForReview ? "Em análise" : "Recebido",
     lojista: {
       nome: lojaNome,
       responsavel: lojaResponsavel,
@@ -1175,15 +1206,25 @@ function handleOrderSubmit(e) {
   updateCartBadge();
 
   // Abre Modal de Sucesso
-  openSuccessModal(newOrder);
+  openSuccessModal(newOrder, saveForReview);
 }
 
 // Modal de Confirmação com WhatsApp formatado e Botão de Impressão
-function openSuccessModal(order) {
+function openSuccessModal(order, savedForReview = false) {
   document.getElementById("successOrderId").textContent = `#${order.id}`;
   document.getElementById("successLojaNome").textContent = `${order.lojista.nome} (${order.lojista.responsavel})`;
   document.getElementById("successQtdMotos").textContent = `${order.totalUnits} motocicletas`;
   document.getElementById("successTotal").textContent = formatMoney(order.totalValor);
+  document.getElementById("successStatusLabel").textContent = savedForReview
+    ? "Pedido salvo para análise administrativa"
+    : "Solicitação Enviada com Sucesso";
+  document.getElementById("successTitle").textContent = savedForReview
+    ? "Pedido salvo!"
+    : "Pedido Registrado!";
+  document.getElementById("successDescription").textContent = savedForReview
+    ? "A equipe administrativa poderá revisar e finalizar este pedido internamente."
+    : "O número de identificação do seu pedido comercial é:";
+  document.getElementById("btnSuccessWhatsApp").classList.toggle("hidden", savedForReview);
 
   // Formata a Mensagem do WhatsApp
   let msg = `🏍️ *SOLICITAÇÃO DE PEDIDO B2B - 0 KM*\n`;
@@ -1197,6 +1238,7 @@ function openSuccessModal(order) {
   msg += `• *Contato:* ${order.lojista.telefone}\n`;
   msg += `• *Local:* ${order.lojista.cidade} - ${order.lojista.uf}\n\n`;
   msg += `💳 *Pagamento:* ${getPaymentMomentLabel(order.pagamento.momento)}\n`;
+  msg += `🧾 *Faturamento:* ${order.pagamento.faturamento}\n`;
   if (order.pagamento.momento === "Adiantado") {
     msg += `• *PIX:* ${state.config.pixKey} · ${state.config.pixBank} · ${state.config.pixBeneficiary}\n`;
   }
@@ -6012,7 +6054,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // Checkout
   document.getElementById("btnCloseCheckout").addEventListener("click", closeCheckout);
   document.getElementById("formCheckout").addEventListener("submit", handleOrderSubmit);
-  document.getElementById("lojaPagMomento").addEventListener("change", updateCheckoutPaymentInfo);
+  document.getElementById("btnSaveOrderForReview").addEventListener("click", () => handleOrderSubmit(null, true));
+  document.getElementById("lojaPagMomento").addEventListener("change", () => {
+    updateCheckoutPricing();
+    updateCheckoutPaymentInfo();
+  });
+  document.getElementById("lojaPagFaturamento").addEventListener("change", updateCheckoutPricing);
 
   // Modal Sucesso
   document.getElementById("btnSuccessClose").addEventListener("click", closeSuccessModal);
