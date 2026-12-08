@@ -188,6 +188,25 @@ async function searchDocuments(req, res, config) {
   });
 }
 
+async function getAdminDocument(req, res, config) {
+  if (!isAdmin(req)) return send(res, 401, { error: "Acesso administrativo não autorizado." });
+  const id = String(req.query.documento || "");
+  const kind = String(req.query.tipo || "");
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !["nota", "crlv"].includes(kind)) {
+    return send(res, 400, { error: "Identificador ou tipo de documento inválido." });
+  }
+  const column = kind === "nota" ? "nota_fiscal_path" : "crlv_path";
+  const rows = await databaseRequest(
+    `unidades_motos?select=${column}&id=eq.${encodeURIComponent(id)}&limit=1`,
+    config
+  );
+  if (!rows || rows.length !== 1 || !rows[0][column]) {
+    return send(res, 404, { error: "Documento não cadastrado para esta unidade." });
+  }
+  const url = await createSignedDocumentUrl(config, rows[0][column]);
+  return send(res, 200, { url });
+}
+
 function toDatabaseRow(unit) {
   if (!unit || typeof unit !== "object") throw new Error("Dados da unidade inválidos.");
   if (!unit.id || !/^[0-9a-f-]{36}$/i.test(unit.id)) throw new Error("Identificador de unidade inválido.");
@@ -197,12 +216,21 @@ function toDatabaseRow(unit) {
   const codigoDocumento = typeof unit.codigoDocumento === "string" ? unit.codigoDocumento.trim() : "";
   const codigoDocumentoTipo = typeof unit.codigoDocumentoTipo === "string" ? unit.codigoDocumentoTipo : "NF-e";
   const ufCompra = typeof unit.ufCompra === "string" ? unit.ufCompra.trim().toUpperCase() : "";
+  const viagemNumero = typeof unit.viagemNumero === "string" ? unit.viagemNumero.trim() : "";
+  const viagemData = typeof unit.viagemData === "string" ? unit.viagemData : "";
   const pedidoCodigo = typeof unit.pedidoCodigo === "string" ? unit.pedidoCodigo.trim() : "";
   if (typeof unit.modelo !== "string" || !unit.modelo.trim() || chassi.length < 5 || !unit.status || !ALLOWED_STATUSES.has(unit.status)) {
     throw new Error("Preencha modelo, chassi e status válidos.");
   }
-  if (chassi.length > 40 || renavam.length > 20 || placa.length > 10 || pedidoCodigo.length > 20 || codigoDocumento.length > 2000) {
-    throw new Error("Chassi, Renavam, placa, código do pedido ou código do documento excede o limite permitido.");
+  if (chassi.length > 40 || renavam.length > 20 || placa.length > 10 || pedidoCodigo.length > 20 || codigoDocumento.length > 2000 || viagemNumero.length > 40) {
+    throw new Error("Chassi, Renavam, placa, viagem, código do pedido ou código do documento excede o limite permitido.");
+  }
+  const parsedViagemData = viagemData ? new Date(`${viagemData}T00:00:00.000Z`) : null;
+  if ((viagemNumero && !viagemData)
+    || (viagemData && (!/^\d{4}-\d{2}-\d{2}$/.test(viagemData)
+      || Number.isNaN(parsedViagemData.getTime())
+      || parsedViagemData.toISOString().slice(0, 10) !== viagemData))) {
+    throw new Error("Informe um número e uma data válidos para a viagem.");
   }
   if (!["NF-e", "CRLV"].includes(codigoDocumentoTipo) || (ufCompra && !/^[A-Z]{2}$/.test(ufCompra))) {
     throw new Error("Tipo de código ou UF da loja inválidos.");
@@ -233,6 +261,8 @@ function toDatabaseRow(unit) {
     concessionaria: unit.concessionaria || "",
     cidade_compra: unit.cidadeCompra || "",
     uf_compra: ufCompra,
+    viagem_numero: viagemNumero,
+    viagem_data: viagemData || null,
     codigo_documento_tipo: codigoDocumentoTipo,
     codigo_documento: codigoDocumento,
     data_faturamento: unit.dataFaturamento || null,
@@ -268,6 +298,8 @@ function fromDatabaseRow(row) {
     concessionaria: row.concessionaria,
     cidadeCompra: row.cidade_compra,
     ufCompra: row.uf_compra || "",
+    viagemNumero: row.viagem_numero || "",
+    viagemData: row.viagem_data || "",
     codigoDocumentoTipo: row.codigo_documento_tipo || "NF-e",
     codigoDocumento: row.codigo_documento || "",
     dataFaturamento: row.data_faturamento,
@@ -291,6 +323,9 @@ module.exports = async function handler(req, res) {
 
     if (req.method === "GET" && req.query.consulta) {
       return await searchDocuments(req, res, config);
+    }
+    if (req.method === "GET" && req.query.documento) {
+      return await getAdminDocument(req, res, config);
     }
     if (req.method === "POST" && req.query.upload === "1") {
       return await uploadPrivateDocument(req, res, config);

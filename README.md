@@ -94,7 +94,8 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - O botão **Venda Direta** registra a venda de motos já recebidas no estoque sem criar uma reserva: informe cliente/lojista, dados de contato, veículos, pagamento e data; as unidades são marcadas como entregues e baixadas do estoque.
   - A aba mostra a quantidade de pedidos pendentes (todos, exceto *Faturado*, *Enviado* e *Cancelado*).
   - Visualizar todas as solicitações enviadas pelos revendedores.
-  - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Sob Reserva*, *Disponível para pedidos*, *Separando pedido*, *Faturado*, *Em trânsito*, *Enviado*, *Cancelado*.
+  - Pedidos sem unidade compatível ficam como *Aguardando chassi*; ao vincular todas as unidades compradas, passam para *Em trânsito*. Pedidos cancelados permanecem identificados e os entregues saem da lista ativa.
+  - Filtrar por status: *Recebido*, *Em análise*, *Aprovado*, *Sob Reserva*, *Disponível para pedidos*, *Separando pedido*, *Aguardando chassi*, *Faturado*, *Em trânsito*, *Enviado*, *Cancelado*.
   - Contato em 1 clique direto no WhatsApp do lojista solicitante.
   - Alteração de status com salvamento imediato.
 - **Aba Ajustes & Backup:**
@@ -109,14 +110,15 @@ Acesse clicando em **"Painel Lojista / Admin"** no topo ou no rodapé.
   - Campos digitáveis são convertidos para maiúsculas. Senhas, URLs, chaves e códigos lidos por QR/barcode preservam maiúsculas e minúsculas.
 
 ### 8. Compras, Vendas, Estoque e Documentos
-- Aba administrativa **Compras** para registrar cada moto individualmente: modelo, cor, ano, chassi completo ou últimos 5 caracteres, placa, Renavam, loja, cidade/UF, comprador informado na nota, número e data de faturamento da NF e data de recebimento.
+- Aba administrativa **Compras** para registrar cada moto individualmente: modelo, cor escolhida entre as cores cadastradas, ano, chassi completo ou últimos 5 caracteres, placa, Renavam, loja, cidade/UF, comprador informado na nota, número e data de faturamento da NF, data de recebimento e número/data da viagem. Um resumo agrupa quantidade total e modelos por viagem.
 - Cada compra pode ser editada ou excluída enquanto não estiver vinculada a um pedido/venda; registros vendidos, entregues ou já associados a pedidos ficam protegidos.
 - Modelos também aceitam os status gerais **Esgotado** e **Indisponível**, além da disponibilidade específica por cor.
-- A aba **Vendas** reúne pedidos e vendas diretas, mostra o status e a data da entrega. Em cada pedido, escolha a unidade específica (chassi/placa) para cada moto solicitada; unidades com status **Comprada**, **Recebida** ou **Disponível** entram automaticamente no estoque vendável, sem etapa adicional de recebimento. A mesma unidade não pode ser atribuída a dois pedidos. Ao marcar como **Entregue**, as unidades selecionadas são baixadas do estoque de Compras. Vendas diretas baixam imediatamente as unidades selecionadas. A quantidade disponível para venda aparece nos indicadores de Compras.
+- A aba **Vendas** mostra pedidos aguardando chassi ou em trânsito e vendas diretas, com status de entrega **Aguardando**, **Adiado** ou **Comprou mais no dia**. Em cada pedido, escolha a unidade específica (chassi/placa) para cada moto solicitada; unidades com status **Comprada**, **Recebida** ou **Disponível** entram automaticamente no estoque vendável. A mesma unidade não pode ser atribuída a dois pedidos. Ao marcar como **Entregue**, as unidades selecionadas são baixadas do estoque de Compras e o pedido sai das listas ativas para a aba **Entregues**. Vendas diretas baixam imediatamente as unidades selecionadas. A quantidade disponível para venda aparece nos indicadores de Compras.
 - O cadastro pode preencher dados pelo XML da NF-e e ler QR Codes/códigos de barras com a câmera em navegadores compatíveis. Confira os dados lidos antes de salvar.
 - Anexos de NF e CRLV em PDF ou imagem, código lido, histórico de movimentações e status: **Comprada, Recebida, Disponível, Vendida e Entregue**.
 - Relatórios incluem lista de entregas com data, modelo, placa, cliente/loja e código do pedido, além de exportação CSV.
 - Indicadores de estoque/documentos e pedidos recebidos. O cadastro detalhado fica fora do catálogo público.
+- No painel administrativo, a consulta por placa ou chassi filtra a unidade e apresenta origem, viagem, datas, cliente/loja de destino, entrega e histórico. Documentos anexados podem ser abertos com links temporários protegidos.
 - Consulta pública por placa, chassi completo ou pelos últimos 5 caracteres do chassi. Ela não retorna comprador, loja, valores ou outros dados comerciais; os documentos são servidos por links assinados com validade de 5 minutos.
 - Os backups JSON incluem também os registros locais das unidades. No modo local, anexos ficam no armazenamento local do navegador; para compartilhar os dados entre usuários, configure o backend em nuvem.
 
@@ -148,7 +150,7 @@ git push -u origin main
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
 
 Para habilitar o controle seguro das unidades, as reservas automáticas de estoque e a consulta de documentos em produção:
-1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `tipo_registro` e `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo` e `entrega_anterior` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`. O script também converte registros atuais marcados como **Sob Reserva** para **Disponível para pedidos**; nas cores, converte para **Disponível**.
+1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `tipo_registro` e `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo`, `entrega_anterior`, `viagem_numero` e `viagem_data` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`. O script também converte registros atuais marcados como **Sob Reserva** para **Disponível para pedidos**; nas cores, converte para **Disponível**.
 2. No projeto Vercel, configure as variáveis de ambiente `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `ADMIN_PIN`. Use a URL do mesmo projeto, uma senha forte e exclusiva em `ADMIN_PIN`, e a chave **service_role** apenas como variável secreta do servidor. A consulta pública de documentos e o controle de unidades dependem dessas variáveis, da tabela `unidades_motos` e do bucket privado `documentos-motos`; salvar somente a URL e a chave anon nos ajustes do catálogo não habilita essas APIs. A API `/api/pix` usa as variáveis para sincronizar os dados de pagamento e mostrá-los aos clientes em outros dispositivos.
 3. Faça um novo deploy. A chave `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser colada no site nem no campo da chave anon.
 

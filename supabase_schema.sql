@@ -164,6 +164,8 @@ CREATE TABLE IF NOT EXISTS public.unidades_motos (
     concessionaria VARCHAR(200) NOT NULL DEFAULT '',
     cidade_compra VARCHAR(120) NOT NULL DEFAULT '',
     uf_compra VARCHAR(2) NOT NULL DEFAULT '',
+    viagem_numero VARCHAR(40) NOT NULL DEFAULT '',
+    viagem_data DATE,
     codigo_documento_tipo VARCHAR(10) NOT NULL DEFAULT 'NF-e',
     codigo_documento TEXT NOT NULL DEFAULT '',
     data_faturamento DATE,
@@ -197,6 +199,12 @@ ADD COLUMN IF NOT EXISTS codigo_documento_tipo VARCHAR(10) NOT NULL DEFAULT 'NF-
 
 ALTER TABLE public.unidades_motos
 ADD COLUMN IF NOT EXISTS codigo_documento TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS viagem_numero VARCHAR(40) NOT NULL DEFAULT '';
+
+ALTER TABLE public.unidades_motos
+ADD COLUMN IF NOT EXISTS viagem_data DATE;
 
 -- Valores de cliente final ficam em tabela privada; não há política para anon/authenticated.
 CREATE TABLE IF NOT EXISTS public.precos_motos (

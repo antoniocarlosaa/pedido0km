@@ -1320,6 +1320,7 @@ function switchAdminTab(tab) {
     unidades: { sec: "adminSectionUnidades", btn: "adminTabUnidades" },
     pedidos: { sec: "adminSectionPedidos", btn: "adminTabPedidos" },
     entregas: { sec: "adminSectionEntregas", btn: "adminTabEntregas" },
+    entregues: { sec: "adminSectionEntregues", btn: "adminTabEntregues" },
     relatorios: { sec: "adminSectionRelatorios", btn: "adminTabRelatorios" },
     config: { sec: "adminSectionConfig", btn: "adminTabConfig" }
   };
@@ -1341,6 +1342,7 @@ function switchAdminTab(tab) {
   if (tab === "valores") renderAdminValores();
   if (tab === "unidades") renderAdminUnidades();
   if (tab === "entregas") renderAdminEntregas();
+  if (tab === "entregues") renderAdminEntregues();
   if (tab === "relatorios") renderAdminRelatorios();
 
   lucide.createIcons();
@@ -1514,12 +1516,38 @@ function renderAdminUnidades() {
       <span class="text-xl font-black ${color}">${count}</span>
     </div>`).join("");
 
+  const trips = new Map();
+  for (const unit of state.unidades) {
+    const tripKey = `${unit.viagemNumero || ""}|||${unit.viagemData || ""}`;
+    if (!trips.has(tripKey)) trips.set(tripKey, { numero: unit.viagemNumero || "", data: unit.viagemData || "", total: 0, models: new Map() });
+    const trip = trips.get(tripKey);
+    trip.total++;
+    trip.models.set(unit.modelo || "Modelo não informado", (trip.models.get(unit.modelo || "Modelo não informado") || 0) + 1);
+  }
+  const tripSummary = document.getElementById("adminViagensResumo");
+  if (tripSummary) {
+    tripSummary.innerHTML = trips.size
+      ? Array.from(trips.values()).sort((a, b) => (b.data || "").localeCompare(a.data || "") || a.numero.localeCompare(b.numero, "pt-BR")).map(trip => `
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+            <div class="flex items-center justify-between gap-2">
+              <strong class="text-sm text-slate-900">${trip.numero ? `Viagem ${escapeHtml(trip.numero)}` : "Viagem sem número"}</strong>
+              <span class="text-[11px] font-bold text-red-700">${trip.total} veículo(s)</span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">Data: ${formatDateBR(trip.data)}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">${Array.from(trip.models.entries()).map(([model, quantity]) =>
+              `<span class="rounded-md bg-slate-100 px-2 py-1 text-[10px] text-slate-700"><strong>${quantity}x</strong> ${escapeHtml(model)}</span>`
+            ).join("")}</div>
+          </div>
+        `).join("")
+      : `<div class="md:col-span-2 xl:col-span-3 rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500">Cadastre o número e a data da viagem para agrupar as compras por remessa.</div>`;
+  }
+
   const search = (document.getElementById("adminBuscaUnidade")?.value || "").trim().toLowerCase();
   const status = document.getElementById("adminFiltroUnidadeStatus")?.value || "todos";
   const sortBy = document.getElementById("adminOrdenacaoUnidade")?.value || "cilindrada_desc";
   const filtered = state.unidades.filter(unit => {
     const model = getModelForUnit(unit);
-    const text = [unit.modelo, model?.cilindrada, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria, unit.cidadeCompra, unit.ufCompra, unit.pedidoCodigo].join(" ").toLowerCase();
+    const text = [unit.modelo, model?.cilindrada, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria, unit.cidadeCompra, unit.ufCompra, unit.pedidoCodigo, unit.viagemNumero, unit.viagemData].join(" ").toLowerCase();
     return (!search || text.includes(search)) && (status === "todos" || unit.status === status);
   });
   filtered.sort((a, b) => {
@@ -1566,9 +1594,13 @@ function renderAdminUnidades() {
           <p class="text-xs text-slate-600 mt-1 break-all">Chassi: ${escapeHtml(unit.chassi || "")}</p>
           <p class="text-xs text-slate-500 mt-1">NF ${escapeHtml(unit.numeroNota || "—")} · ${escapeHtml(unit.concessionaria || "Loja não informada")} · ${escapeHtml([unit.cidadeCompra, unit.ufCompra].filter(Boolean).join(" / "))}</p>
           <p class="text-xs text-slate-500 mt-1">Faturada em nome de: ${escapeHtml(unit.comprador || "—")} · Faturamento: ${formatDateBR(unit.dataFaturamento)} · Recebimento: ${formatDateBR(unit.dataRecebimento)}</p>
+          <p class="text-xs text-slate-500 mt-1">${unit.viagemNumero ? `Viagem ${escapeHtml(unit.viagemNumero)}` : "Viagem não informada"} · Data: ${formatDateBR(unit.viagemData)}</p>
           ${unit.codigoDocumento ? `<p class="text-[11px] text-slate-500 mt-1 break-all">Código ${escapeHtml(unit.codigoDocumentoTipo || "documento")}: ${escapeHtml(unit.codigoDocumento)}</p>` : ""}
-          <p class="text-xs text-slate-500 mt-1">Venda: ${escapeHtml(unit.cliente || "—")} ${unit.loja ? `(${escapeHtml(unit.loja)})` : ""} · Destino: ${escapeHtml(unit.cidadeDestino || "—")}</p>
-          <div class="mt-2 flex gap-2 text-[11px]">${unit.notaFiscalPath || unit.notaFiscalLocal ? '<span class="text-emerald-700 font-semibold">NF anexada</span>' : '<span class="text-red-600 font-semibold">NF pendente</span>'}${unit.crlvPath || unit.crlvLocal ? '<span class="text-emerald-700 font-semibold">CRLV anexado</span>' : '<span class="text-red-600 font-semibold">CRLV pendente</span>'}</div>
+          <p class="text-xs text-slate-500 mt-1">Venda: ${escapeHtml(unit.cliente || "—")} ${unit.loja ? `(${escapeHtml(unit.loja)})` : ""} · Destino: ${escapeHtml(unit.cidadeDestino || "—")} · Venda: ${formatDateBR(unit.dataVenda)} · Entrega: ${formatDateBR(unit.dataEntrega)}</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+            ${unit.notaFiscalPath || unit.notaFiscalLocal ? `<button type="button" data-unit-id="${escapeHtml(unit.id)}" data-document-kind="nota" class="btnUnitDocument text-emerald-700 font-semibold hover:underline">Baixar NF</button>` : '<span class="text-red-600 font-semibold">NF pendente</span>'}
+            ${unit.crlvPath || unit.crlvLocal ? `<button type="button" data-unit-id="${escapeHtml(unit.id)}" data-document-kind="crlv" class="btnUnitDocument text-emerald-700 font-semibold hover:underline">Baixar CRLV</button>` : '<span class="text-red-600 font-semibold">CRLV pendente</span>'}
+          </div>
           ${history}
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -1649,7 +1681,6 @@ function openUnidadeModal(unitId = "") {
     `<option value="${escapeHtml(moto.id)}">${escapeHtml(moto.nome)}</option>`
   ).join("") + `<option value="__manual__">Outro modelo (digitar)</option>`;
   const fields = {
-    unidadeCor: unit?.cor || "",
     unidadeAno: unit?.ano || "",
     unidadeChassi: unit?.chassi || "",
     unidadeRenavam: unit?.renavam || "",
@@ -1662,6 +1693,8 @@ function openUnidadeModal(unitId = "") {
     unidadeUfCompra: unit?.ufCompra || "",
     unidadeDataFaturamento: unit?.dataFaturamento || "",
     unidadeDataRecebimento: unit?.dataRecebimento || "",
+    unidadeViagemNumero: unit?.viagemNumero || "",
+    unidadeViagemData: unit?.viagemData || "",
     unidadeCliente: unit?.cliente || "",
     unidadeLoja: unit?.loja || "",
     unidadeCidadeDestino: unit?.cidadeDestino || "",
@@ -1675,6 +1708,9 @@ function openUnidadeModal(unitId = "") {
   modelSelect.value = manualModel ? "__manual__" : (unit?.modeloId || "");
   document.getElementById("unidadeModeloManual").value = manualModel ? unit.modelo : "";
   toggleManualUnitModel();
+  populateUnitColors(unit?.cor || "");
+  document.getElementById("unidadeViagemNumero").required = !unit;
+  document.getElementById("unidadeViagemData").required = !unit;
   document.getElementById("unidadeNfeImportStatus").textContent =
     "O arquivo é lido localmente; confira os campos extraídos antes de salvar.";
   const modal = document.getElementById("modalUnidadeMoto");
@@ -1694,6 +1730,31 @@ function toggleManualUnitModel() {
   const input = document.getElementById("unidadeModeloManual");
   input.classList.toggle("hidden", !manual);
   input.required = manual;
+}
+
+function populateUnitColors(selectedColor = "") {
+  const modelId = document.getElementById("unidadeModelo").value;
+  const model = state.motos.find(moto => moto.id === modelId);
+  const select = document.getElementById("unidadeCor");
+  const customInput = document.getElementById("unidadeCorManual");
+  const colors = Array.isArray(model?.cores) ? model.cores.filter(Boolean) : [];
+  const matchingColor = colors.find(color => normalizeInventoryText(color) === normalizeInventoryText(selectedColor));
+
+  select.innerHTML = `<option value="">Selecione a cor</option>${colors.map(color =>
+    `<option value="${escapeHtml(color)}">${escapeHtml(color)}</option>`
+  ).join("")}<option value="__custom__">Outra cor (informar)</option>`;
+  select.value = matchingColor || !selectedColor ? (matchingColor || "") : "__custom__";
+  customInput.value = select.value === "__custom__" ? selectedColor : "";
+  customInput.classList.toggle("hidden", select.value !== "__custom__");
+  customInput.required = select.value === "__custom__";
+}
+
+function toggleManualUnitColor() {
+  const custom = document.getElementById("unidadeCor").value === "__custom__";
+  const input = document.getElementById("unidadeCorManual");
+  input.classList.toggle("hidden", !custom);
+  input.required = custom;
+  if (!custom) input.value = "";
 }
 
 function findXmlElement(parent, localName) {
@@ -1764,10 +1825,11 @@ function handleNfeXmlImport(event) {
           document.getElementById("unidadeModeloManual").value = modelName;
         }
         toggleManualUnitModel();
+        populateUnitColors();
         extracted.push("modelo");
       }
       if (color) {
-        document.getElementById("unidadeCor").value = color;
+        populateUnitColors(color);
         extracted.push("cor");
       }
       if (chassis) {
@@ -1961,7 +2023,9 @@ async function handleSaveUnidade(event) {
         })),
       modeloId: selectedModel ? selectedModel.id : "",
       modelo: uppercaseText(selectedModel?.nome || manualModel || oldUnit?.modelo || ""),
-      cor: uppercaseText(document.getElementById("unidadeCor").value),
+      cor: uppercaseText(document.getElementById("unidadeCor").value === "__custom__"
+        ? document.getElementById("unidadeCorManual").value
+        : document.getElementById("unidadeCor").value),
       ano: uppercaseText(document.getElementById("unidadeAno").value),
       chassi,
       renavam: document.getElementById("unidadeRenavam").value.replace(/\D/g, ""),
@@ -1979,6 +2043,8 @@ async function handleSaveUnidade(event) {
       codigoDocumento: document.getElementById("unidadeCodigoDocumento").value.trim(),
       dataFaturamento: document.getElementById("unidadeDataFaturamento").value,
       dataRecebimento: document.getElementById("unidadeDataRecebimento").value,
+      viagemNumero: uppercaseText(document.getElementById("unidadeViagemNumero").value),
+      viagemData: document.getElementById("unidadeViagemData").value,
       cliente: uppercaseText(document.getElementById("unidadeCliente").value),
       loja: uppercaseText(document.getElementById("unidadeLoja").value),
       cidadeDestino: uppercaseText(document.getElementById("unidadeCidadeDestino").value),
@@ -1991,6 +2057,10 @@ async function handleSaveUnidade(event) {
       historico: oldUnit?.historico || []
     };
     const note = uppercaseText(document.getElementById("unidadeObservacao").value);
+    if (!oldUnit && (!unit.viagemNumero || !unit.viagemData)) {
+      alert("Informe o número e a data da viagem desta compra.");
+      return;
+    }
     if (["Vendida", "Entregue"].includes(unit.status) && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
       alert("Para registrar uma unidade como vendida ou entregue, informe a data da venda e o cliente ou a loja.");
       return;
@@ -2014,6 +2084,8 @@ async function handleSaveUnidade(event) {
       || oldUnit.dataRecebimento !== unit.dataRecebimento
       || oldUnit.dataVenda !== unit.dataVenda
       || oldUnit.dataEntrega !== unit.dataEntrega
+      || oldUnit.viagemNumero !== unit.viagemNumero
+      || oldUnit.viagemData !== unit.viagemData
       || oldUnit.cliente !== unit.cliente
       || oldUnit.loja !== unit.loja
       || note;
@@ -2047,6 +2119,38 @@ async function handleSaveUnidade(event) {
     alert(unitSaved
       ? `Unidade salva, mas não foi possível atualizar as reservas dos pedidos. ${error.message || ""}`
       : (error.message || "Não foi possível salvar a unidade."));
+  }
+}
+
+async function openAdminUnitDocument(unitId, kind) {
+  const unit = state.unidades.find(item => item.id === unitId);
+  if (!unit) return;
+  const localDocument = kind === "nota" ? unit.notaFiscalLocal : unit.crlvLocal;
+  if (localDocument?.data) {
+    window.open(localDocument.data, "_blank", "noopener,noreferrer");
+    return;
+  }
+  if (!SupabaseDB?.isReady()) {
+    alert("O documento não está disponível neste navegador.");
+    return;
+  }
+
+  const documentWindow = window.open("about:blank", "_blank");
+  if (!documentWindow) {
+    alert("Permita a abertura de uma nova janela para baixar o documento.");
+    return;
+  }
+  try {
+    const response = await fetch(`/api/unidades?documento=${encodeURIComponent(unitId)}&tipo=${encodeURIComponent(kind)}`, {
+      headers: { "x-admin-pin": state.adminPin }
+    });
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    const result = await response.json();
+    if (!result.url) throw new Error("O servidor não retornou o link temporário do documento.");
+    documentWindow.location = result.url;
+  } catch (error) {
+    documentWindow.close();
+    alert(error.message || "Não foi possível abrir o documento.");
   }
 }
 
@@ -2704,13 +2808,13 @@ function unitMatchesOrderItem(unit, item) {
   const inventoryModel = normalizeInventoryText(unit.modelo);
   const requestedModel = normalizeInventoryText(item.nome);
   const modelMatches = (unit.modeloId && item.id && unit.modeloId === item.id)
-    || (requestedModel && (inventoryModel === requestedModel || inventoryModel.includes(requestedModel)));
+    || (requestedModel && inventoryModel === requestedModel);
   if (!modelMatches) return false;
 
   const requestedColor = normalizeInventoryText(item.cor);
   if (!requestedColor || ["padrao", "qualquer", "variada"].includes(requestedColor)) return true;
   const inventoryColor = normalizeInventoryText(unit.cor);
-  return inventoryColor === requestedColor || inventoryColor.includes(requestedColor);
+  return inventoryColor === requestedColor;
 }
 
 function getDeliveryUnitOptions(order, item, rowIndex, currentUnitId) {
@@ -2806,6 +2910,10 @@ async function reconcileInventoryReservations() {
   const originalRows = new Map(orders.map(order => [
     order.id,
     JSON.stringify((state.orders.find(existing => existing.id === order.id) || {}).entrega?.unidades || [])
+  ]));
+  const originalStatuses = new Map(orders.map(order => [
+    order.id,
+    (state.orders.find(existing => existing.id === order.id) || {}).status
   ]));
   const activeOrders = orders
     .filter(order => order.status !== "Cancelado" && order.entrega.status !== "Entregue")
@@ -2932,6 +3040,11 @@ async function reconcileInventoryReservations() {
     order.entrega.unidades = assignedRows;
     order.entrega.chassiUltimos5 = assignedRows.map(unit => unit.chassi5).filter(Boolean).join(", ");
     order.entrega.placa = assignedRows.map(unit => unit.placa).filter(Boolean).join(", ");
+    if (["Recebido", "Em análise", "Aprovado", "Sob Reserva", "Disponível para pedidos", "Separando pedido", "Aguardando chassi", "Faturado", "Em trânsito", "Enviado"].includes(order.status)) {
+      order.status = slots.length > 0 && assignedRows.every(unit => unit.unitId)
+        ? "Em trânsito"
+        : "Aguardando chassi";
+    }
   }
 
   for (const order of orders) {
@@ -2975,6 +3088,7 @@ async function reconcileInventoryReservations() {
 
   const changedOrders = orders.filter(order =>
     originalRows.get(order.id) !== JSON.stringify(order.entrega.unidades || [])
+    || originalStatuses.get(order.id) !== order.status
   );
   state.unidades = units;
   state.orders = orders;
@@ -3123,7 +3237,20 @@ function getDeliveryStatusBadgeHtml(status) {
   if (status === "Comprou mais no dia") {
     return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">Comprou mais no dia</span>`;
   }
+  if (status === "Adiado") {
+    return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">Adiado</span>`;
+  }
   return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">Aguardando entrega</span>`;
+}
+
+function getOrderStatusBadgeHtml(status) {
+  const styles = {
+    "Em trânsito": "bg-cyan-100 text-cyan-800 border-cyan-200",
+    "Aguardando chassi": "bg-amber-100 text-amber-800 border-amber-200",
+    Cancelado: "bg-red-100 text-red-800 border-red-200"
+  };
+  const style = styles[status] || "bg-slate-100 text-slate-700 border-slate-200";
+  return `<span class="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${style}">${escapeHtml(status || "Recebido")}</span>`;
 }
 
 // ============================================================================
@@ -3134,7 +3261,9 @@ function renderAdminPedidos() {
   if (!container) return;
 
   state.orders = (state.orders || []).map(normalizeOrder);
-  const pedidos = state.orders.filter(order => order.tipoRegistro !== "venda_direta");
+  const pedidos = state.orders.filter(order =>
+    order.tipoRegistro !== "venda_direta" && order.entrega.status !== "Entregue"
+  );
   const badge = document.getElementById("adminTotalPedidosBadge");
   if (badge) badge.textContent = pedidos.length;
   const pendingBadge = document.getElementById("adminPedidosPendentes");
@@ -3193,6 +3322,7 @@ function renderAdminPedidos() {
     if (order.status === "Aprovado") statusClass = "bg-emerald-100 text-emerald-800 border-emerald-200";
     if (order.status === "Faturado") statusClass = "bg-purple-100 text-purple-800 border-purple-200";
     if (order.status === "Em trânsito") statusClass = "bg-cyan-100 text-cyan-800 border-cyan-200";
+    if (order.status === "Aguardando chassi") statusClass = "bg-amber-100 text-amber-800 border-amber-200";
     if (order.status === "Enviado") statusClass = "bg-teal-100 text-teal-800 border-teal-200";
     if (order.status === "Cancelado") statusClass = "bg-red-100 text-red-800 border-red-200";
 
@@ -3273,6 +3403,7 @@ function renderAdminPedidos() {
               <option value="Sob Reserva" ${order.status === "Sob Reserva" ? "selected" : ""}>Sob Reserva</option>
               <option value="Disponível para pedidos" ${order.status === "Disponível para pedidos" ? "selected" : ""}>Disponível para pedidos</option>
               <option value="Separando pedido" ${order.status === "Separando pedido" ? "selected" : ""}>Separando pedido</option>
+              <option value="Aguardando chassi" ${order.status === "Aguardando chassi" ? "selected" : ""}>Aguardando chassi</option>
               <option value="Faturado" ${order.status === "Faturado" ? "selected" : ""}>Faturado</option>
               <option value="Em trânsito" ${order.status === "Em trânsito" ? "selected" : ""}>Em trânsito</option>
               <option value="Enviado" ${order.status === "Enviado" ? "selected" : ""}>Enviado</option>
@@ -4131,11 +4262,12 @@ function renderAdminEntregas() {
   if (!container) return;
 
   state.orders = (state.orders || []).map(normalizeOrder);
-  const activeOrders = state.orders.filter(o => o.status !== "Cancelado");
+  renderAdminEntregues();
+  const activeOrders = state.orders.filter(o => o.status !== "Cancelado" && o.entrega.status !== "Entregue");
 
   // KPIs
-  const aguardando = activeOrders.filter(o => o.entrega.status === "Aguardando entrega").length;
-  const entregues = activeOrders.filter(o => o.entrega.status === "Entregue").length;
+  const aguardando = activeOrders.filter(o => ["Aguardando entrega", "Adiado"].includes(o.entrega.status)).length;
+  const entregues = state.orders.filter(o => o.entrega.status === "Entregue").length;
   const comprouMais = activeOrders.filter(o => o.entrega.status === "Comprou mais no dia").length;
   const pagPendente = activeOrders.filter(o => (o.pagamento?.status || "Pendente") === "Pendente").length;
 
@@ -4143,7 +4275,7 @@ function renderAdminEntregas() {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
   };
-  setText("adminTotalEntregasBadge", aguardando + comprouMais + entregues);
+  setText("adminTotalEntregasBadge", aguardando + comprouMais);
   setText("kpiEntregasAguardando", aguardando);
   setText("kpiEntregasConcluidas", entregues);
   setText("kpiEntregasExtras", comprouMais);
@@ -4223,6 +4355,7 @@ function renderAdminEntregas() {
             <span class="font-bold text-slate-900 text-sm">${escapeHtml(order.lojista.nome)}</span>
             ${order.tipoRegistro === "venda_direta" ? `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">Venda direta</span>` : ""}
             <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${order.tipoCliente === "cliente_final" ? "bg-emerald-50 text-emerald-800" : "bg-indigo-50 text-indigo-800"}">${order.tipoCliente === "cliente_final" ? "Cliente final" : "Lojista"}</span>
+            ${getOrderStatusBadgeHtml(order.status)}
             ${getDeliveryStatusBadgeHtml(ent.status)}
           </div>
           <span class="text-xs text-slate-500">${order.tipoRegistro === "venda_direta" ? "Venda" : "Pedido"}: <strong class="text-slate-800">${formatDateBR(order.dataPedido)}</strong></span>
@@ -4321,6 +4454,55 @@ function renderAdminEntregas() {
   }).join("");
 
   lucide.createIcons();
+}
+
+function renderAdminEntregues() {
+  const container = document.getElementById("adminEntreguesContainer");
+  if (!container) return;
+  const badge = document.getElementById("adminTotalEntreguesBadge");
+  const ordersById = new Map((state.orders || []).map(order => [order.id, normalizeOrder(order)]));
+  const query = (document.getElementById("adminBuscaEntregues")?.value || "").trim().toLowerCase();
+  const deliveredUnits = (state.unidades || [])
+    .filter(unit => unit.status === "Entregue")
+    .map(unit => {
+      const order = ordersById.get(unit.pedidoCodigo);
+      return {
+        unit,
+        order,
+        customer: unit.loja || unit.cliente || order?.lojista?.nome || "—",
+        dataEntrega: unit.dataEntrega || order?.entrega?.dataEntregue || ""
+      };
+    })
+    .filter(({ unit, order, customer }) => !query || [
+      customer, unit.modelo, unit.cor, unit.placa, unit.chassi, unit.pedidoCodigo,
+      order?.lojista?.responsavel, unit.cidadeDestino
+    ].join(" ").toLowerCase().includes(query))
+    .sort((a, b) => (b.dataEntrega || "").localeCompare(a.dataEntrega || ""));
+  if (badge) badge.textContent = state.unidades.filter(unit => unit.status === "Entregue").length;
+  if (!deliveredUnits.length) {
+    container.innerHTML = `<p class="p-6 text-center text-xs text-slate-500">${state.unidades.some(unit => unit.status === "Entregue") ? "Nenhum veículo entregue corresponde à pesquisa." : "Ainda não há veículos entregues arquivados."}</p>`;
+    return;
+  }
+  container.innerHTML = `<div class="overflow-x-auto">
+    <table class="w-full min-w-[900px] text-left text-xs">
+      <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] font-bold">
+        <tr><th class="py-3 px-3">Data da entrega</th><th class="py-3 px-3">Modelo / Cor</th><th class="py-3 px-3">Placa / Chassi</th><th class="py-3 px-3">Cliente / Loja</th><th class="py-3 px-3">Viagem</th><th class="py-3 px-3">Pedido</th><th class="py-3 px-3">Ação</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        ${deliveredUnits.map(({ unit, order, customer, dataEntrega }) => `
+          <tr class="align-top">
+            <td class="py-3 px-3 whitespace-nowrap">${formatDateBR(dataEntrega)}</td>
+            <td class="py-3 px-3"><strong>${escapeHtml(unit.modelo || "—")}</strong><span class="block text-slate-500">${escapeHtml(unit.cor || "")}</span></td>
+            <td class="py-3 px-3 font-mono">${escapeHtml(unit.placa || "—")}<span class="block text-slate-500">...${escapeHtml(String(unit.chassi || "").slice(-5))}</span></td>
+            <td class="py-3 px-3">${escapeHtml(customer)}<span class="block text-slate-500">${escapeHtml(unit.cidadeDestino || order?.lojista?.cidade || "")}</span></td>
+            <td class="py-3 px-3">${unit.viagemNumero ? `Viagem ${escapeHtml(unit.viagemNumero)}` : "—"}<span class="block text-slate-500">${formatDateBR(unit.viagemData)}</span></td>
+            <td class="py-3 px-3 font-mono">${escapeHtml(unit.pedidoCodigo || "—")}</td>
+            <td class="py-3 px-3">${order ? `<button type="button" onclick="quickResetDelivery('${escapeHtml(order.id)}')" class="text-amber-700 font-bold hover:underline">Reabrir entrega</button>` : "—"}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  </div>`;
 }
 
 async function quickMarkDelivered(orderId) {
@@ -4783,6 +4965,7 @@ function getFilteredReportOrders() {
     if (statusFilter === "pag_pendente" && (o.pagamento?.status || "Pendente") !== "Pendente") return false;
     if (statusFilter === "pag_finalizado" && o.pagamento?.status !== "Finalizado") return false;
     if (statusFilter === "ent_aguardando" && o.entrega?.status !== "Aguardando entrega") return false;
+    if (statusFilter === "ent_adiado" && o.entrega?.status !== "Adiado") return false;
     if (statusFilter === "ent_entregue" && o.entrega?.status !== "Entregue") return false;
     if (statusFilter === "ent_comprou_mais" && o.entrega?.status !== "Comprou mais no dia") return false;
     return true;
@@ -5462,6 +5645,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("adminTabUnidades").addEventListener("click", () => switchAdminTab("unidades"));
   document.getElementById("adminTabPedidos").addEventListener("click", () => switchAdminTab("pedidos"));
   document.getElementById("adminTabEntregas").addEventListener("click", () => switchAdminTab("entregas"));
+  document.getElementById("adminTabEntregues").addEventListener("click", () => switchAdminTab("entregues"));
   document.getElementById("adminTabRelatorios").addEventListener("click", () => switchAdminTab("relatorios"));
   document.getElementById("adminTabConfig").addEventListener("click", () => switchAdminTab("config"));
 
@@ -5474,7 +5658,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnFecharUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("btnCancelarUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("formUnidadeMoto").addEventListener("submit", handleSaveUnidade);
-  document.getElementById("unidadeModelo").addEventListener("change", toggleManualUnitModel);
+  document.getElementById("unidadeModelo").addEventListener("change", () => {
+    toggleManualUnitModel();
+    populateUnitColors();
+  });
+  document.getElementById("unidadeCor").addEventListener("change", toggleManualUnitColor);
   document.getElementById("unidadeArquivoXmlNfe").addEventListener("change", handleNfeXmlImport);
   document.getElementById("btnLerCodigoCamera").addEventListener("click", openDocumentScanner);
   document.getElementById("btnFecharLeitorCodigo").addEventListener("click", closeDocumentScanner);
@@ -5487,9 +5675,12 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("adminUnidadesLista").addEventListener("click", event => {
     const editButton = event.target.closest(".btnEditUnidade");
     const deleteButton = event.target.closest(".btnDeleteUnidade");
+    const documentButton = event.target.closest(".btnUnitDocument");
     if (editButton) openUnidadeModal(editButton.dataset.unitId);
     if (deleteButton) deleteUnidade(deleteButton.dataset.unitId);
+    if (documentButton) openAdminUnitDocument(documentButton.dataset.unitId, documentButton.dataset.documentKind);
   });
+  document.getElementById("adminBuscaEntregues").addEventListener("input", renderAdminEntregues);
   document.getElementById("editMotoDisponibilidade").addEventListener("change", () => {
     const draftStatuses = Array.from(document.querySelectorAll("#editMotoColorAvailability [data-color-availability]"))
       .map(row => row.querySelector("select").value);
