@@ -1563,32 +1563,6 @@ function renderAdminUnidades() {
       <span class="text-xl font-black ${color}">${count}</span>
     </button>`).join("");
 
-  const trips = new Map();
-  for (const unit of state.unidades) {
-    const tripKey = `${unit.viagemNumero || ""}|||${unit.viagemData || ""}`;
-    if (!trips.has(tripKey)) trips.set(tripKey, { numero: unit.viagemNumero || "", data: unit.viagemData || "", total: 0, models: new Map() });
-    const trip = trips.get(tripKey);
-    trip.total++;
-    trip.models.set(unit.modelo || "Modelo não informado", (trip.models.get(unit.modelo || "Modelo não informado") || 0) + 1);
-  }
-  const tripSummary = document.getElementById("adminViagensResumo");
-  if (tripSummary) {
-    tripSummary.innerHTML = trips.size
-      ? Array.from(trips.values()).sort((a, b) => (b.data || "").localeCompare(a.data || "") || a.numero.localeCompare(b.numero, "pt-BR")).map(trip => `
-          <div class="bg-white p-3.5 rounded-xl border border-slate-200">
-            <div class="flex items-center justify-between gap-2">
-              <strong class="text-sm text-slate-900">${trip.numero ? `Viagem ${escapeHtml(trip.numero)}` : "Viagem sem número"}</strong>
-              <span class="text-[11px] font-bold text-red-700">${trip.total} veículo(s)</span>
-            </div>
-            <p class="text-[11px] text-slate-500 mt-1">Data: ${formatDateBR(trip.data)}</p>
-            <div class="mt-2 flex flex-wrap gap-1.5">${Array.from(trip.models.entries()).map(([model, quantity]) =>
-              `<span class="rounded-md bg-slate-100 px-2 py-1 text-[10px] text-slate-700"><strong>${quantity}x</strong> ${escapeHtml(model)}</span>`
-            ).join("")}</div>
-          </div>
-        `).join("")
-      : `<div class="md:col-span-2 xl:col-span-3 rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500">Cadastre o número e a data da viagem para agrupar as compras por remessa.</div>`;
-  }
-
   const search = (document.getElementById("adminBuscaUnidade")?.value || "").trim().toLowerCase();
   const status = document.getElementById("adminFiltroUnidadeStatus")?.value || "todos";
   const sortBy = document.getElementById("adminOrdenacaoUnidade")?.value || "cilindrada_desc";
@@ -1628,7 +1602,20 @@ function renderAdminUnidades() {
     list.innerHTML = `<div class="bg-white p-6 text-center rounded-2xl border border-slate-200 text-sm text-slate-500">${state.unidades.length ? "Nenhuma moto corresponde aos filtros." : "Nenhuma compra cadastrada. Use “Cadastrar compra” para registrar a primeira moto."}</div>`;
     return;
   }
-  list.innerHTML = filtered.map(unit => {
+  const tripGroups = new Map();
+  for (const unit of filtered) {
+    const tripKey = unit.viagemNumero || unit.viagemData
+      ? `${unit.viagemNumero || ""}|||${unit.viagemData || ""}`
+      : `unidade|||${unit.id}`;
+    if (!tripGroups.has(tripKey)) tripGroups.set(tripKey, []);
+    tripGroups.get(tripKey).push(unit);
+  }
+  list.innerHTML = Array.from(tripGroups.values()).map(units => {
+    const firstUnit = units[0];
+    const tripTitle = firstUnit.viagemNumero
+      ? `Viagem ${escapeHtml(firstUnit.viagemNumero)}`
+      : "Viagem não informada";
+    const unitCards = units.map(unit => {
     const model = getModelForUnit(unit);
     const historyItems = (unit.historico || []).slice().reverse();
     const canDelete = canDeleteUnit(unit);
@@ -1649,7 +1636,6 @@ function renderAdminUnidades() {
           <p class="text-xs text-slate-600 mt-1 break-all">Chassi: ${escapeHtml(unit.chassi || "")}</p>
           <p class="text-xs text-slate-500 mt-1">NF ${escapeHtml(unit.numeroNota || "—")} · ${escapeHtml(unit.concessionaria || "Loja não informada")} · ${escapeHtml([unit.cidadeCompra, unit.ufCompra].filter(Boolean).join(" / "))}</p>
           <p class="text-xs text-slate-500 mt-1">Faturada em nome de: ${escapeHtml(unit.comprador || "—")} · Faturamento: ${formatDateBR(unit.dataFaturamento)} · Recebimento: ${formatDateBR(unit.dataRecebimento)}</p>
-          <p class="text-xs text-slate-500 mt-1">${unit.viagemNumero ? `Viagem ${escapeHtml(unit.viagemNumero)}` : "Viagem não informada"} · Data: ${formatDateBR(unit.viagemData)}</p>
           ${unit.codigoDocumento ? `<p class="text-[11px] text-slate-500 mt-1 break-all">Código ${escapeHtml(unit.codigoDocumentoTipo || "documento")}: ${escapeHtml(unit.codigoDocumento)}</p>` : ""}
           <p class="text-xs text-slate-500 mt-1">Venda: ${escapeHtml(unit.cliente || "—")} ${unit.loja ? `(${escapeHtml(unit.loja)})` : ""} · Destino: ${escapeHtml(unit.cidadeDestino || "—")} · Venda: ${formatDateBR(unit.dataVenda)} · Entrega: ${formatDateBR(unit.dataEntrega)}</p>
           <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
@@ -1666,6 +1652,14 @@ function renderAdminUnidades() {
         </div>
       </div>
     </article>`;
+  }).join("");
+    return `<section class="rounded-2xl border border-red-200 bg-red-50/40 p-3 sm:p-4 space-y-3">
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <div><h3 class="font-bold text-slate-900">${tripTitle}</h3><p class="text-xs text-slate-500">Data da viagem: ${formatDateBR(firstUnit.viagemData)}</p></div>
+        <span class="rounded-full bg-white px-3 py-1 text-xs font-bold text-red-700 border border-red-100">${units.length} moto(s)</span>
+      </header>
+      <div class="space-y-2">${unitCards}</div>
+    </section>`;
   }).join("");
   lucide.createIcons();
 }
@@ -1731,16 +1725,7 @@ function openUnidadeModal(unitId = "") {
   const unit = unitId ? state.unidades.find(item => item.id === unitId) : null;
   document.getElementById("modalUnidadeTitulo").textContent = unit ? "Editar compra" : "Cadastrar compra";
   document.getElementById("unidadeId").value = unit ? unit.id : "";
-  const modelSelect = document.getElementById("unidadeModelo");
-  modelSelect.innerHTML = `<option value="">Selecione o modelo</option>` + state.motos.map(moto =>
-    `<option value="${escapeHtml(moto.id)}">${escapeHtml(moto.nome)}</option>`
-  ).join("") + `<option value="__manual__">Outro modelo (digitar)</option>`;
   const fields = {
-    unidadeAno: unit?.ano || "",
-    unidadeChassi: unit?.chassi || "",
-    unidadeRenavam: unit?.renavam || "",
-    unidadePlaca: unit?.placa || "",
-    unidadeStatus: unit?.status || "Comprada",
     unidadeNota: unit?.numeroNota || "",
     unidadeComprador: unit?.comprador || "",
     unidadeConcessionaria: unit?.concessionaria || "",
@@ -1749,7 +1734,7 @@ function openUnidadeModal(unitId = "") {
     unidadeDataFaturamento: unit?.dataFaturamento || "",
     unidadeDataRecebimento: unit?.dataRecebimento || "",
     unidadeViagemNumero: unit?.viagemNumero || "",
-    unidadeViagemData: unit?.viagemData || "",
+    unidadeViagemData: unit?.viagemData || getTodayISO(),
     unidadeCliente: unit?.cliente || "",
     unidadeLoja: unit?.loja || "",
     unidadeCidadeDestino: unit?.cidadeDestino || "",
@@ -1759,11 +1744,11 @@ function openUnidadeModal(unitId = "") {
   Object.entries(fields).forEach(([id, value]) => { document.getElementById(id).value = value; });
   document.getElementById("unidadeCodigoTipo").value = unit?.codigoDocumentoTipo || "NF-e";
   document.getElementById("unidadeCodigoDocumento").value = unit?.codigoDocumento || "";
-  const manualModel = !unit?.modeloId && !!unit?.modelo;
-  modelSelect.value = manualModel ? "__manual__" : (unit?.modeloId || "");
-  document.getElementById("unidadeModeloManual").value = manualModel ? unit.modelo : "";
-  toggleManualUnitModel();
-  populateUnitColors(unit?.cor || "");
+  const entries = document.getElementById("unidadeEntradasMotos");
+  entries.innerHTML = "";
+  addUnitEntry(unit);
+  const addButton = document.getElementById("btnAdicionarMotoViagem");
+  addButton.classList.toggle("hidden", !!unit);
   document.getElementById("unidadeViagemNumero").required = !unit;
   document.getElementById("unidadeViagemData").required = !unit;
   document.getElementById("unidadeNfeImportStatus").textContent =
@@ -1774,24 +1759,76 @@ function openUnidadeModal(unitId = "") {
   lucide.createIcons();
 }
 
-function closeUnidadeModal() {
-  const modal = document.getElementById("modalUnidadeMoto");
-  modal.classList.add("hidden");
-  modal.classList.remove("flex");
+function addUnitEntry(unit = null) {
+  const container = document.getElementById("unidadeEntradasMotos");
+  const index = container.children.length + 1;
+  const row = document.createElement("article");
+  row.className = "unit-entry rounded-xl border border-slate-200 bg-white p-3";
+  row.innerHTML = `
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <h4 class="text-xs font-bold text-slate-800">Moto ${index}</h4>
+      ${index > 1 ? `<button type="button" class="btnRemoverMoto text-xs font-semibold text-red-600 hover:underline">Remover</button>` : ""}
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <label class="text-xs font-semibold text-slate-700">Modelo *
+        <select data-unit-field="modelo" required class="unit-entry-model mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></select>
+        <input data-unit-field="modeloManual" placeholder="Digite o modelo conforme a nota" class="unit-entry-model-manual hidden mt-2 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Cor cadastrada no modelo *
+        <select data-unit-field="cor" required class="unit-entry-color mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm"></select>
+        <input data-unit-field="corManual" placeholder="Informe a cor conforme a nota/XML" class="unit-entry-color-manual hidden mt-2 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Ano/modelo *
+        <input data-unit-field="ano" required class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Chassi completo ou últimos 5 caracteres *
+        <input data-unit-field="chassi" required minlength="5" maxlength="40" placeholder="17 caracteres ou os 5 últimos" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm uppercase">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Renavam
+        <input data-unit-field="renavam" maxlength="20" inputmode="numeric" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Placa
+        <input data-unit-field="placa" maxlength="10" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm uppercase">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Status *
+        <select data-unit-field="status" required class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+          <option>Comprada</option><option>Recebida</option><option>Disponível</option><option>Vendida</option><option>Entregue</option>
+        </select>
+      </label>
+      <label class="text-xs font-semibold text-slate-700 sm:col-span-2">CRLV desta moto (PDF ou imagem)
+        <input data-unit-file="crlv" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs">
+      </label>
+    </div>`;
+  container.appendChild(row);
+  const modelSelect = row.querySelector('[data-unit-field="modelo"]');
+  modelSelect.innerHTML = `<option value="">Selecione o modelo</option>` + state.motos.map(moto =>
+    `<option value="${escapeHtml(moto.id)}">${escapeHtml(moto.nome)}</option>`
+  ).join("") + `<option value="__manual__">Outro modelo (digitar)</option>`;
+  const manualModel = !unit?.modeloId && !!unit?.modelo;
+  modelSelect.value = manualModel ? "__manual__" : (unit?.modeloId || "");
+  row.querySelector('[data-unit-field="modeloManual"]').value = manualModel ? unit.modelo : "";
+  row.querySelector('[data-unit-field="ano"]').value = unit?.ano || "";
+  row.querySelector('[data-unit-field="chassi"]').value = unit?.chassi || "";
+  row.querySelector('[data-unit-field="renavam"]').value = unit?.renavam || "";
+  row.querySelector('[data-unit-field="placa"]').value = unit?.placa || "";
+  row.querySelector('[data-unit-field="status"]').value = unit?.status || "Comprada";
+  toggleUnitEntryModel(row);
+  populateUnitEntryColors(row, unit?.cor || "");
+  return row;
 }
 
-function toggleManualUnitModel() {
-  const manual = document.getElementById("unidadeModelo").value === "__manual__";
-  const input = document.getElementById("unidadeModeloManual");
+function toggleUnitEntryModel(row) {
+  const manual = row.querySelector('[data-unit-field="modelo"]').value === "__manual__";
+  const input = row.querySelector('[data-unit-field="modeloManual"]');
   input.classList.toggle("hidden", !manual);
   input.required = manual;
 }
 
-function populateUnitColors(selectedColor = "") {
-  const modelId = document.getElementById("unidadeModelo").value;
+function populateUnitEntryColors(row, selectedColor = "") {
+  const modelId = row.querySelector('[data-unit-field="modelo"]').value;
   const model = state.motos.find(moto => moto.id === modelId);
-  const select = document.getElementById("unidadeCor");
-  const customInput = document.getElementById("unidadeCorManual");
+  const select = row.querySelector('[data-unit-field="cor"]');
+  const customInput = row.querySelector('[data-unit-field="corManual"]');
   const colors = Array.isArray(model?.cores) ? model.cores.filter(Boolean) : [];
   const matchingColor = colors.find(color => normalizeInventoryText(color) === normalizeInventoryText(selectedColor));
 
@@ -1804,12 +1841,18 @@ function populateUnitColors(selectedColor = "") {
   customInput.required = select.value === "__custom__";
 }
 
-function toggleManualUnitColor() {
-  const custom = document.getElementById("unidadeCor").value === "__custom__";
-  const input = document.getElementById("unidadeCorManual");
+function toggleUnitEntryColor(row) {
+  const custom = row.querySelector('[data-unit-field="cor"]').value === "__custom__";
+  const input = row.querySelector('[data-unit-field="corManual"]');
   input.classList.toggle("hidden", !custom);
   input.required = custom;
   if (!custom) input.value = "";
+}
+
+function closeUnidadeModal() {
+  const modal = document.getElementById("modalUnidadeMoto");
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
 }
 
 function findXmlElement(parent, localName) {
@@ -1838,6 +1881,8 @@ function handleNfeXmlImport(event) {
   reader.onerror = () => showToast("Não foi possível ler o XML selecionado.");
   reader.onload = () => {
     try {
+      const firstEntry = document.querySelector("#unidadeEntradasMotos .unit-entry");
+      if (!firstEntry) throw new Error("Adicione uma moto antes de importar o XML.");
       const documentXml = new DOMParser().parseFromString(String(reader.result || ""), "application/xml");
       if (documentXml.getElementsByTagName("parsererror").length) {
         throw new Error("O arquivo selecionado não contém um XML válido.");
@@ -1873,34 +1918,34 @@ function handleNfeXmlImport(event) {
           return normalized.includes(knownName) || knownName.includes(normalized);
         });
         if (match) {
-          document.getElementById("unidadeModelo").value = match.id;
-          document.getElementById("unidadeModeloManual").value = "";
+          firstEntry.querySelector('[data-unit-field="modelo"]').value = match.id;
+          firstEntry.querySelector('[data-unit-field="modeloManual"]').value = "";
         } else {
-          document.getElementById("unidadeModelo").value = "__manual__";
-          document.getElementById("unidadeModeloManual").value = modelName;
+          firstEntry.querySelector('[data-unit-field="modelo"]').value = "__manual__";
+          firstEntry.querySelector('[data-unit-field="modeloManual"]').value = modelName;
         }
-        toggleManualUnitModel();
-        populateUnitColors();
+        toggleUnitEntryModel(firstEntry);
+        populateUnitEntryColors(firstEntry);
         extracted.push("modelo");
       }
       if (color) {
-        populateUnitColors(color);
+        populateUnitEntryColors(firstEntry, color);
         extracted.push("cor");
       }
       if (chassis) {
-        document.getElementById("unidadeChassi").value = chassis;
+        firstEntry.querySelector('[data-unit-field="chassi"]').value = chassis;
         extracted.push("chassi");
       }
       if (renavam) {
-        document.getElementById("unidadeRenavam").value = renavam.replace(/\D/g, "");
+        firstEntry.querySelector('[data-unit-field="renavam"]').value = renavam.replace(/\D/g, "");
         extracted.push("Renavam");
       }
       if (plate) {
-        document.getElementById("unidadePlaca").value = plate;
+        firstEntry.querySelector('[data-unit-field="placa"]').value = plate;
         extracted.push("placa");
       }
       if (yearMade || yearModel) {
-        document.getElementById("unidadeAno").value = [yearMade, yearModel].filter(Boolean).join("/");
+        firstEntry.querySelector('[data-unit-field="ano"]').value = [yearMade, yearModel].filter(Boolean).join("/");
         extracted.push("ano/modelo");
       }
       if (invoiceInfo && getXmlText(invoiceInfo, "nNF")) {
@@ -2046,129 +2091,152 @@ async function handleSaveUnidade(event) {
   }
   const existingId = document.getElementById("unidadeId").value;
   const oldUnit = state.unidades.find(unit => unit.id === existingId);
-  const selectedModelId = document.getElementById("unidadeModelo").value;
-  const selectedModel = state.motos.find(moto => moto.id === selectedModelId);
-  const manualModel = selectedModelId === "__manual__"
-    ? document.getElementById("unidadeModeloManual").value.trim()
-    : "";
-  if (selectedModelId === "__manual__" && !manualModel) {
-    alert("Informe o modelo do veículo.");
+  const entries = Array.from(document.querySelectorAll("#unidadeEntradasMotos .unit-entry"));
+  if (!entries.length || entries.length > 500) {
+    alert("Adicione entre 1 e 500 motos para esta viagem.");
     return;
   }
-  const chassi = document.getElementById("unidadeChassi").value.replace(/[^A-Z0-9]/gi, "").toUpperCase();
-  if (chassi.length < 5) {
-    alert("Informe o chassi completo ou pelo menos os últimos 5 caracteres.");
-    return;
-  }
-  if (state.unidades.some(unit => unit.chassi.toUpperCase() === chassi && unit.id !== existingId)) {
-    alert("Já existe uma unidade cadastrada com esse chassi.");
+  const tripNumber = uppercaseText(document.getElementById("unidadeViagemNumero").value);
+  const tripDate = document.getElementById("unidadeViagemData").value;
+  if (!existingId && (!tripNumber || !tripDate)) {
+    alert("Informe o número e a data da viagem desta compra.");
     return;
   }
   let unitSaved = false;
   try {
     const invoiceFile = await readDocumentFile(document.getElementById("unidadeArquivoNota").files[0]);
-    const crlvFile = await readDocumentFile(document.getElementById("unidadeArquivoCrlv").files[0]);
-    const unit = {
-      ...(oldUnit || {}),
-      id: existingId || (window.crypto && crypto.randomUUID
-        ? crypto.randomUUID()
-        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, character => {
-          const random = Math.random() * 16 | 0;
-          return (character === "x" ? random : (random & 0x3 | 0x8)).toString(16);
-        })),
-      modeloId: selectedModel ? selectedModel.id : "",
-      modelo: uppercaseText(selectedModel?.nome || manualModel || oldUnit?.modelo || ""),
-      cor: uppercaseText(document.getElementById("unidadeCor").value === "__custom__"
-        ? document.getElementById("unidadeCorManual").value
-        : document.getElementById("unidadeCor").value),
-      ano: uppercaseText(document.getElementById("unidadeAno").value),
-      chassi,
-      renavam: document.getElementById("unidadeRenavam").value.replace(/\D/g, ""),
-      placa: document.getElementById("unidadePlaca").value.replace(/[^A-Z0-9]/gi, "").toUpperCase(),
-      status: document.getElementById("unidadeStatus").value,
-      pedidoCodigo: oldUnit?.pedidoCodigo || "",
-      entregaAnterior: oldUnit?.entregaAnterior || null,
-      createdAt: oldUnit?.createdAt || new Date().toISOString(),
-      numeroNota: uppercaseText(document.getElementById("unidadeNota").value),
-      comprador: uppercaseText(document.getElementById("unidadeComprador").value),
-      concessionaria: uppercaseText(document.getElementById("unidadeConcessionaria").value),
-      cidadeCompra: uppercaseText(document.getElementById("unidadeCidadeCompra").value),
-      ufCompra: document.getElementById("unidadeUfCompra").value.trim().toUpperCase(),
-      codigoDocumentoTipo: document.getElementById("unidadeCodigoTipo").value,
-      codigoDocumento: document.getElementById("unidadeCodigoDocumento").value.trim(),
-      dataFaturamento: document.getElementById("unidadeDataFaturamento").value,
-      dataRecebimento: document.getElementById("unidadeDataRecebimento").value,
-      viagemNumero: uppercaseText(document.getElementById("unidadeViagemNumero").value),
-      viagemData: document.getElementById("unidadeViagemData").value,
-      cliente: uppercaseText(document.getElementById("unidadeCliente").value),
-      loja: uppercaseText(document.getElementById("unidadeLoja").value),
-      cidadeDestino: uppercaseText(document.getElementById("unidadeCidadeDestino").value),
-      dataVenda: document.getElementById("unidadeDataVenda").value,
-      dataEntrega: document.getElementById("unidadeDataEntrega").value,
-      notaFiscalPath: oldUnit?.notaFiscalPath || "",
-      crlvPath: oldUnit?.crlvPath || "",
-      notaFiscalLocal: oldUnit?.notaFiscalLocal || null,
-      crlvLocal: oldUnit?.crlvLocal || null,
-      historico: oldUnit?.historico || []
-    };
+    const submittedChassis = new Set();
     const note = uppercaseText(document.getElementById("unidadeObservacao").value);
-    if (!oldUnit && (!unit.viagemNumero || !unit.viagemData)) {
-      alert("Informe o número e a data da viagem desta compra.");
-      return;
+    const submittedUnits = [];
+    for (let index = 0; index < entries.length; index++) {
+      const row = entries[index];
+      const old = oldUnit && index === 0 ? oldUnit : null;
+      const value = field => row.querySelector(`[data-unit-field="${field}"]`).value;
+      const selectedModelId = value("modelo");
+      const selectedModel = state.motos.find(moto => moto.id === selectedModelId);
+      const manualModel = selectedModelId === "__manual__" ? value("modeloManual").trim() : "";
+      if (selectedModelId === "__manual__" && !manualModel) {
+        alert(`Informe o modelo da moto ${index + 1}.`);
+        return;
+      }
+      const chassi = value("chassi").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+      if (chassi.length < 5) {
+        alert(`Informe o chassi completo ou pelo menos os últimos 5 caracteres da moto ${index + 1}.`);
+        return;
+      }
+      if (submittedChassis.has(chassi) || state.unidades.some(unit =>
+        unit.chassi.toUpperCase() === chassi && unit.id !== old?.id
+      )) {
+        alert(`Já existe uma unidade cadastrada com o chassi informado na moto ${index + 1}.`);
+        return;
+      }
+      submittedChassis.add(chassi);
+      const unit = {
+        ...(old || {}),
+        id: old?.id || (window.crypto && crypto.randomUUID
+          ? crypto.randomUUID()
+          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, character => {
+            const random = Math.random() * 16 | 0;
+            return (character === "x" ? random : (random & 0x3 | 0x8)).toString(16);
+          })),
+        modeloId: selectedModel ? selectedModel.id : "",
+        modelo: uppercaseText(selectedModel?.nome || manualModel || old?.modelo || ""),
+        cor: uppercaseText(value("cor") === "__custom__" ? value("corManual") : value("cor")),
+        ano: uppercaseText(value("ano")),
+        chassi,
+        renavam: value("renavam").replace(/\D/g, ""),
+        placa: value("placa").replace(/[^A-Z0-9]/gi, "").toUpperCase(),
+        status: value("status"),
+        pedidoCodigo: old?.pedidoCodigo || "",
+        entregaAnterior: old?.entregaAnterior || null,
+        createdAt: old?.createdAt || new Date().toISOString(),
+        numeroNota: uppercaseText(document.getElementById("unidadeNota").value),
+        comprador: uppercaseText(document.getElementById("unidadeComprador").value),
+        concessionaria: uppercaseText(document.getElementById("unidadeConcessionaria").value),
+        cidadeCompra: uppercaseText(document.getElementById("unidadeCidadeCompra").value),
+        ufCompra: document.getElementById("unidadeUfCompra").value.trim().toUpperCase(),
+        codigoDocumentoTipo: document.getElementById("unidadeCodigoTipo").value,
+        codigoDocumento: document.getElementById("unidadeCodigoDocumento").value.trim(),
+        dataFaturamento: document.getElementById("unidadeDataFaturamento").value,
+        dataRecebimento: document.getElementById("unidadeDataRecebimento").value,
+        viagemNumero: tripNumber,
+        viagemData: tripDate,
+        cliente: uppercaseText(document.getElementById("unidadeCliente").value),
+        loja: uppercaseText(document.getElementById("unidadeLoja").value),
+        cidadeDestino: uppercaseText(document.getElementById("unidadeCidadeDestino").value),
+        dataVenda: document.getElementById("unidadeDataVenda").value,
+        dataEntrega: document.getElementById("unidadeDataEntrega").value,
+        notaFiscalPath: old?.notaFiscalPath || "",
+        crlvPath: old?.crlvPath || "",
+        notaFiscalLocal: old?.notaFiscalLocal || null,
+        crlvLocal: old?.crlvLocal || null,
+        historico: old?.historico || []
+      };
+      if (["Vendida", "Entregue"].includes(unit.status) && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
+        alert(`Para registrar a moto ${index + 1} como vendida ou entregue, informe a data da venda e o cliente ou a loja.`);
+        return;
+      }
+      if (unit.status === "Entregue" && !unit.dataEntrega) {
+        alert(`Informe a data da entrega da moto ${index + 1}.`);
+        return;
+      }
+      if (old?.pedidoCodigo && (
+        old.status !== unit.status
+        || old.modeloId !== unit.modeloId
+        || normalizeInventoryText(old.modelo) !== normalizeInventoryText(unit.modelo)
+        || normalizeInventoryText(old.cor) !== normalizeInventoryText(unit.cor)
+        || old.chassi !== unit.chassi
+      )) {
+        alert(`Esta unidade está vinculada ao pedido ${old.pedidoCodigo}. Altere modelo, cor, chassi ou situação pela área de entregas do pedido.`);
+        return;
+      }
+      const movementChanged = !old
+        || old.status !== unit.status
+        || old.dataRecebimento !== unit.dataRecebimento
+        || old.dataVenda !== unit.dataVenda
+        || old.dataEntrega !== unit.dataEntrega
+        || old.viagemNumero !== unit.viagemNumero
+        || old.viagemData !== unit.viagemData
+        || old.cliente !== unit.cliente
+        || old.loja !== unit.loja
+        || note;
+      if (movementChanged) {
+        unit.historico.push({
+          status: unit.status,
+          data: new Date().toLocaleString("pt-BR"),
+          observacao: note || (old ? "Dados da unidade atualizados" : "Cadastro inicial")
+        });
+      }
+      unit.notaFiscalFile = invoiceFile;
+      unit.crlvFile = await readDocumentFile(row.querySelector('[data-unit-file="crlv"]').files[0]);
+      submittedUnits.push(unit);
     }
-    if (["Vendida", "Entregue"].includes(unit.status) && (!unit.dataVenda || (!unit.cliente && !unit.loja))) {
-      alert("Para registrar uma unidade como vendida ou entregue, informe a data da venda e o cliente ou a loja.");
-      return;
-    }
-    if (unit.status === "Entregue" && !unit.dataEntrega) {
-      alert("Informe a data da entrega para concluir a movimentação.");
-      return;
-    }
-    if (oldUnit?.pedidoCodigo && (
-      oldUnit.status !== unit.status
-      || oldUnit.modeloId !== unit.modeloId
-      || normalizeInventoryText(oldUnit.modelo) !== normalizeInventoryText(unit.modelo)
-      || normalizeInventoryText(oldUnit.cor) !== normalizeInventoryText(unit.cor)
-      || oldUnit.chassi !== unit.chassi
-    )) {
-      alert(`Esta unidade está vinculada ao pedido ${oldUnit.pedidoCodigo}. Altere modelo, cor, chassi ou situação pela área de entregas do pedido.`);
-      return;
-    }
-    const movementChanged = !oldUnit
-      || oldUnit.status !== unit.status
-      || oldUnit.dataRecebimento !== unit.dataRecebimento
-      || oldUnit.dataVenda !== unit.dataVenda
-      || oldUnit.dataEntrega !== unit.dataEntrega
-      || oldUnit.viagemNumero !== unit.viagemNumero
-      || oldUnit.viagemData !== unit.viagemData
-      || oldUnit.cliente !== unit.cliente
-      || oldUnit.loja !== unit.loja
-      || note;
-    if (movementChanged) {
-      unit.historico.push({
-        status: unit.status,
-        data: new Date().toLocaleString("pt-BR"),
-        observacao: note || (oldUnit ? "Dados da unidade atualizados" : "Cadastro inicial")
-      });
-    }
-
     if (canUseInventoryApi() && typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
-      if (invoiceFile) unit.notaFiscalPath = await SupabaseDB.uploadPrivateDocument(unit.id, "nota", invoiceFile);
-      if (crlvFile) unit.crlvPath = await SupabaseDB.uploadPrivateDocument(unit.id, "crlv", crlvFile);
-      await saveCloudUnits([unit]);
+      for (const unit of submittedUnits) {
+        if (unit.notaFiscalFile) unit.notaFiscalPath = await SupabaseDB.uploadPrivateDocument(unit.id, "nota", unit.notaFiscalFile);
+        if (unit.crlvFile) unit.crlvPath = await SupabaseDB.uploadPrivateDocument(unit.id, "crlv", unit.crlvFile);
+        delete unit.notaFiscalFile;
+        delete unit.crlvFile;
+      }
+      await saveCloudUnits(submittedUnits);
     } else {
-      if (invoiceFile) unit.notaFiscalLocal = invoiceFile;
-      if (crlvFile) unit.crlvLocal = crlvFile;
+      for (const unit of submittedUnits) {
+        if (unit.notaFiscalFile) unit.notaFiscalLocal = unit.notaFiscalFile;
+        if (unit.crlvFile) unit.crlvLocal = unit.crlvFile;
+        delete unit.notaFiscalFile;
+        delete unit.crlvFile;
+      }
     }
-    const index = state.unidades.findIndex(item => item.id === unit.id);
-    if (index >= 0) state.unidades[index] = unit;
-    else state.unidades.unshift(unit);
+    state.unidades = [
+      ...submittedUnits.filter(unit => !state.unidades.some(current => current.id === unit.id)),
+      ...state.unidades.map(current => submittedUnits.find(unit => unit.id === current.id) || current)
+    ];
     Storage.saveUnidades(state.unidades);
     unitSaved = true;
     closeUnidadeModal();
     renderAdminUnidades();
     await reconcileInventoryReservations();
-    showToast("Unidade salva.");
+    showToast(`${submittedUnits.length} moto(s) salva(s) na viagem.`);
   } catch (error) {
     console.error("Erro ao salvar unidade:", error);
     alert(unitSaved
@@ -6128,11 +6196,30 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnFecharUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("btnCancelarUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("formUnidadeMoto").addEventListener("submit", handleSaveUnidade);
-  document.getElementById("unidadeModelo").addEventListener("change", () => {
-    toggleManualUnitModel();
-    populateUnitColors();
+  document.getElementById("btnAdicionarMotoViagem").addEventListener("click", () => {
+    if (document.querySelectorAll("#unidadeEntradasMotos .unit-entry").length >= 500) {
+      showToast("Uma viagem pode ter no máximo 500 motos por cadastro.");
+      return;
+    }
+    addUnitEntry();
   });
-  document.getElementById("unidadeCor").addEventListener("change", toggleManualUnitColor);
+  document.getElementById("unidadeEntradasMotos").addEventListener("change", event => {
+    const row = event.target.closest(".unit-entry");
+    if (!row) return;
+    if (event.target.matches('[data-unit-field="modelo"]')) {
+      toggleUnitEntryModel(row);
+      populateUnitEntryColors(row);
+    }
+    if (event.target.matches('[data-unit-field="cor"]')) toggleUnitEntryColor(row);
+  });
+  document.getElementById("unidadeEntradasMotos").addEventListener("click", event => {
+    const removeButton = event.target.closest(".btnRemoverMoto");
+    if (!removeButton) return;
+    removeButton.closest(".unit-entry").remove();
+    document.querySelectorAll("#unidadeEntradasMotos .unit-entry h4").forEach((heading, index) => {
+      heading.textContent = `Moto ${index + 1}`;
+    });
+  });
   document.getElementById("unidadeArquivoXmlNfe").addEventListener("change", handleNfeXmlImport);
   document.getElementById("btnLerCodigoCamera").addEventListener("click", openDocumentScanner);
   document.getElementById("btnFecharLeitorCodigo").addEventListener("click", closeDocumentScanner);
