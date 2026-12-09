@@ -900,7 +900,10 @@
           <input id="adminBuscaUnidade" placeholder="Consultar por modelo, placa, chassi, viagem ou cliente..." class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs">
           <select id="adminFiltroUnidadeStatus" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs">
             <option value="todos">Todos os status</option>
+            <option value="disponiveis">Disponíveis para venda</option>
+            <option value="reservadas">Reservadas</option>
             <option>Comprada</option><option>Recebida</option><option>Disponível</option><option>Vendida</option><option>Entregue</option>
+            <option value="documentos_pendentes">Documentos pendentes</option>
           </select>
           <select id="adminOrdenacaoUnidade" aria-label="Ordenar estoque" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs">
             <option value="cilindrada_desc">Cilindrada: maior para menor</option>
@@ -937,6 +940,7 @@
             </div>
             <select id="adminFilterStatusPedido" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-red-500">
               <option value="todos">Status Comercial: Todos</option>
+              <option value="pendentes">Pendentes</option>
               <option value="Recebido">Recebido</option>
               <option value="Em análise">Em análise</option>
               <option value="Aprovado">Aprovado</option>
@@ -957,13 +961,13 @@
           </div>
         </div>
 
-        <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+        <button type="button" id="cardPedidosPendentes" class="w-full bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-amber-100 transition">
           <div>
             <p class="text-[10px] uppercase font-bold tracking-wide text-amber-800">Pedidos pendentes</p>
             <p class="text-xs text-amber-900">Não inclui pedidos faturados, em trânsito, enviados ou cancelados.</p>
           </div>
           <strong id="adminPedidosPendentes" class="text-2xl font-black text-amber-800">0</strong>
-        </div>
+        </button>
 
         <div id="adminPedidosContainer" class="space-y-4">
           <!-- Lista de Pedidos gerada dinamicamente -->
@@ -974,22 +978,22 @@
       <div id="adminSectionEntregas" class="hidden space-y-4 sm:space-y-6">
         <!-- Resumo rápido de entregas -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+          <button type="button" id="cardEntregasAguardando" class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 text-left hover:border-amber-300 hover:bg-amber-50 transition">
             <span class="text-[11px] font-bold uppercase text-slate-400 block">Pendentes / adiadas</span>
             <span id="kpiEntregasAguardando" class="text-xl sm:text-2xl font-display font-black text-amber-600">0</span>
-          </div>
-          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+          </button>
+          <button type="button" id="cardEntregasConcluidas" class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 text-left hover:border-emerald-300 hover:bg-emerald-50 transition">
             <span class="text-[11px] font-bold uppercase text-slate-400 block">Entregues</span>
             <span id="kpiEntregasConcluidas" class="text-xl sm:text-2xl font-display font-black text-emerald-600">0</span>
-          </div>
-          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+          </button>
+          <button type="button" id="cardEntregasExtras" class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 text-left hover:border-blue-300 hover:bg-blue-50 transition">
             <span class="text-[11px] font-bold uppercase text-slate-400 block">Comprou Mais no Dia</span>
             <span id="kpiEntregasExtras" class="text-xl sm:text-2xl font-display font-black text-blue-600">0</span>
-          </div>
-          <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+          </button>
+          <button type="button" id="cardEntregasPagPendente" class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 text-left hover:border-red-300 hover:bg-red-50 transition">
             <span class="text-[11px] font-bold uppercase text-slate-400 block">Pagamento Pendente</span>
             <span id="kpiEntregasPagPendente" class="text-xl sm:text-2xl font-display font-black text-red-600">0</span>
-          </div>
+          </button>
         </div>
 
         <!-- Cabeçalho e Filtros da Área de Vendas -->
@@ -1011,6 +1015,7 @@
             </div>
             <select id="adminFilterStatusEntrega" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-red-500">
               <option value="todos">Entrega: Todos os status</option>
+              <option value="pendentes">Pendentes / adiadas</option>
               <option value="Aguardando entrega">Aguardando entrega</option>
               <option value="Adiado">Adiado</option>
               <option value="Comprou mais no dia">Comprou mais no dia</option>

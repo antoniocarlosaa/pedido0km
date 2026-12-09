@@ -1558,10 +1558,10 @@ function renderAdminUnidades() {
     ).length, "text-red-700"]
   ];
   kpis.innerHTML = metrics.map(([label, count, color]) => `
-    <div class="bg-white p-3 rounded-xl border border-slate-200">
+    <button type="button" data-unit-kpi="${escapeHtml(label)}" class="bg-white p-3 rounded-xl border border-slate-200 text-left hover:border-red-300 hover:bg-red-50/40 transition">
       <span class="block text-[10px] uppercase font-bold text-slate-500">${label}</span>
       <span class="text-xl font-black ${color}">${count}</span>
-    </div>`).join("");
+    </button>`).join("");
 
   const trips = new Map();
   for (const unit of state.unidades) {
@@ -1595,7 +1595,15 @@ function renderAdminUnidades() {
   const filtered = state.unidades.filter(unit => {
     const model = getModelForUnit(unit);
     const text = [unit.modelo, model?.cilindrada, unit.chassi, unit.renavam, unit.placa, unit.loja, unit.cliente, unit.concessionaria, unit.cidadeCompra, unit.ufCompra, unit.pedidoCodigo, unit.viagemNumero, unit.viagemData].join(" ").toLowerCase();
-    return (!search || text.includes(search)) && (status === "todos" || unit.status === status);
+    const statusMatches = status === "todos"
+      || (status === "disponiveis" && isReservableUnit(unit) && !unit.pedidoCodigo)
+      || (status === "reservadas" && unit.pedidoCodigo && unit.status !== "Entregue")
+      || (status === "documentos_pendentes" && (
+        (!unit.notaFiscalPath && !unit.notaFiscalLocal)
+        || (!unit.crlvPath && !unit.crlvLocal)
+      ))
+      || (!["disponiveis", "reservadas", "documentos_pendentes"].includes(status) && unit.status === status);
+    return (!search || text.includes(search)) && statusMatches;
   });
   filtered.sort((a, b) => {
     if (sortBy === "modelo") {
@@ -3073,14 +3081,19 @@ async function reconcileInventoryReservations() {
     const assignedRows = slots.map((item, index) => {
       const previous = existingRows[index] || {};
       const preferredId = previous.unitId;
-      const candidates = sortedUnits.filter(unit =>
-        !usedUnitIds.has(unit.id)
-        && (isReservableUnit(unit) || (unit.status === "Vendida" && unit.pedidoCodigo === order.id))
-        && unitMatchesOrderItem(unit, item)
-      );
-      const unit = candidates.find(candidate => candidate.id === preferredId)
-        || candidates.find(candidate => candidate.pedidoCodigo === order.id)
-        || candidates[0];
+      let unit = preferredId ? unitsById.get(preferredId) : null;
+      if (unit && (
+        usedUnitIds.has(unit.id)
+        || !unitMatchesOrderItem(unit, item)
+        || (unit.status !== "Entregue"
+          && unit.pedidoCodigo
+          && unit.pedidoCodigo !== order.id)
+        || (!isReservableUnit(unit) && unit.status !== "Vendida")
+      )) {
+        unit = null;
+      }
+      // Pedidos recebidos permanecem sem veículo até o administrador fazer a seleção.
+      // Somente vendas diretas já informam uma unidade e podem manter a reserva aqui.
 
       if (unit) {
         usedUnitIds.add(unit.id);
@@ -3343,7 +3356,9 @@ function renderAdminPedidos() {
   const query = searchEl ? searchEl.value.trim().toLowerCase() : "";
 
   let list = pedidos;
-  if (filterStatus !== "todos") {
+  if (filterStatus === "pendentes") {
+    list = list.filter(o => !["Faturado", "Em trânsito", "Enviado", "Cancelado"].includes(o.status));
+  } else if (filterStatus !== "todos") {
     list = list.filter(o => o.status === filterStatus);
   }
   if (filterPag !== "todos") {
@@ -3748,7 +3763,7 @@ function configureAdminOrderForm(tipoRegistro) {
     : "Motos do Pedido (Modelo, Cor e Quantidade)";
   document.getElementById("adminOrderItemsDescription").textContent = isDirectSale
     ? "Selecione o modelo, a cor cadastrada em Compras e o chassi/placa disponível para cada unidade."
-    : "A cor vem das compras. Selecione o chassi/placa agora ou deixe em branco para o sistema vincular uma unidade disponível automaticamente.";
+    : "A cor vem das compras. O veículo só será vinculado pelo administrador; o pedido fica aguardando chassi até essa seleção.";
   document.getElementById("btnSubmitAdminOrder").textContent = isDirectSale
     ? "Registrar venda e reservar veículo(s)"
     : "Salvar Pedido (e Enviar para Entregas)";
@@ -4077,7 +4092,7 @@ function renderAdminOrderItemRows() {
               <select onchange="updateAdminOrderUnitSelection(${idx}, ${slotIndex}, this.value)"
                 ${isDeliveredDirectSale ? "disabled" : ""}
                 class="mt-1 w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800 disabled:text-slate-500">
-                <option value="">${isDirectSale ? "Selecione chassi / placa" : "Vincular automaticamente"}</option>
+                <option value="">${isDirectSale ? "Selecione chassi / placa" : "Aguardar seleção do administrador"}</option>
                 ${selectedUnit && !units.some(unit => unit.id === selectedUnit.id)
                   ? `<option value="${escapeHtml(selectedUnit.id)}" selected>${escapeHtml(unitLabel)}</option>`
                   : ""}
@@ -4618,7 +4633,9 @@ function renderAdminEntregas() {
   const filterPag = filterPagEl ? filterPagEl.value : "todos";
 
   let list = activeOrders;
-  if (filterEnt !== "todos") {
+  if (filterEnt === "pendentes") {
+    list = list.filter(o => ["Aguardando entrega", "Adiado"].includes(o.entrega.status));
+  } else if (filterEnt !== "todos") {
     list = list.filter(o => o.entrega.status === filterEnt);
   }
   if (filterPag !== "todos") {
@@ -6115,6 +6132,23 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("adminBuscaUnidade").addEventListener("input", renderAdminUnidades);
   document.getElementById("adminFiltroUnidadeStatus").addEventListener("change", renderAdminUnidades);
   document.getElementById("adminOrdenacaoUnidade").addEventListener("change", renderAdminUnidades);
+  document.getElementById("adminUnidadesKpis").addEventListener("click", event => {
+    const card = event.target.closest("[data-unit-kpi]");
+    if (!card) return;
+    const filter = document.getElementById("adminFiltroUnidadeStatus");
+    const labels = {
+      "Motos cadastradas": "todos",
+      "Disponíveis para venda": "disponiveis",
+      "Reservadas": "reservadas",
+      "Compradas": "Comprada",
+      "Recebidas": "Recebida",
+      "Vendidas": "Vendida",
+      "Entregues": "Entregue",
+      "Documentos pendentes": "documentos_pendentes"
+    };
+    if (filter) filter.value = labels[card.dataset.unitKpi] || "todos";
+    renderAdminUnidades();
+  });
   document.getElementById("adminUnidadesLista").addEventListener("click", event => {
     const editButton = event.target.closest(".btnEditUnidade");
     const deleteButton = event.target.closest(".btnDeleteUnidade");
@@ -6149,6 +6183,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("adminFilterStatusPedido").addEventListener("change", renderAdminPedidos);
   document.getElementById("adminFilterPagamentoPedido").addEventListener("change", renderAdminPedidos);
   document.getElementById("adminSearchPedido").addEventListener("input", renderAdminPedidos);
+  document.getElementById("cardPedidosPendentes").addEventListener("click", () => {
+    document.getElementById("adminFilterStatusPedido").value = "pendentes";
+    document.getElementById("adminFilterPagamentoPedido").value = "todos";
+    renderAdminPedidos();
+  });
   document.getElementById("btnAdminNewOrder").addEventListener("click", () => openAdminOrderModal());
   document.getElementById("btnAdminNewDirectSale").addEventListener("click", async () => {
     if (!(await inventorySyncPromise)) {
@@ -6177,6 +6216,24 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("adminSearchEntrega").addEventListener("input", renderAdminEntregas);
   document.getElementById("adminFilterStatusEntrega").addEventListener("change", renderAdminEntregas);
   document.getElementById("adminFilterPagamentoEntrega").addEventListener("change", renderAdminEntregas);
+  document.getElementById("cardEntregasAguardando").addEventListener("click", () => {
+    document.getElementById("adminFilterStatusEntrega").value = "pendentes";
+    document.getElementById("adminFilterPagamentoEntrega").value = "todos";
+    renderAdminEntregas();
+  });
+  document.getElementById("cardEntregasExtras").addEventListener("click", () => {
+    document.getElementById("adminFilterStatusEntrega").value = "Comprou mais no dia";
+    document.getElementById("adminFilterPagamentoEntrega").value = "todos";
+    renderAdminEntregas();
+  });
+  document.getElementById("cardEntregasPagPendente").addEventListener("click", () => {
+    document.getElementById("adminFilterStatusEntrega").value = "todos";
+    document.getElementById("adminFilterPagamentoEntrega").value = "Pendente";
+    renderAdminEntregas();
+  });
+  document.getElementById("cardEntregasConcluidas").addEventListener("click", () => {
+    switchAdminTab("entregues");
+  });
   document.getElementById("btnCloseAdminEntrega").addEventListener("click", closeAdminEntregaModal);
   document.getElementById("btnCancelAdminEntrega").addEventListener("click", closeAdminEntregaModal);
   document.getElementById("entregaStatusSelect").addEventListener("change", toggleEntregaExtrasSection);
