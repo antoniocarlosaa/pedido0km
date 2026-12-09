@@ -3081,7 +3081,9 @@ async function reconcileInventoryReservations() {
     const assignedRows = slots.map((item, index) => {
       const previous = existingRows[index] || {};
       const preferredId = previous.unitId;
-      let unit = preferredId ? unitsById.get(preferredId) : null;
+      const isExplicitAdminSelection = order.tipoRegistro === "venda_direta"
+        || previous.selecionadoPeloAdministrador === true;
+      let unit = isExplicitAdminSelection && preferredId ? unitsById.get(preferredId) : null;
       if (unit && (
         usedUnitIds.has(unit.id)
         || !unitMatchesOrderItem(unit, item)
@@ -3102,6 +3104,9 @@ async function reconcileInventoryReservations() {
       return {
         ...previous,
         unitId: unit?.id || "",
+        selecionadoPeloAdministrador: unit?.id
+          ? (order.tipoRegistro === "venda_direta" || previous.selecionadoPeloAdministrador === true)
+          : false,
         modelo: item.nome || previous.modelo || "",
         cor: item.cor || unit?.cor || previous.cor || "",
         chassi5: unit
@@ -4159,7 +4164,8 @@ function buildOrderUnitAllocations(items, orderId = "", requireAll = false) {
         modelo: item.nome,
         cor: item.cor || unit.cor || "",
         chassi5: String(unit.chassi || "").slice(-5),
-        placa: unit.placa || ""
+        placa: unit.placa || "",
+        selecionadoPeloAdministrador: true
       });
     }
   }
@@ -4581,7 +4587,8 @@ async function saveSalesOrderUnitSelections(orderId) {
       modelo: item.nome || item.modelo || "",
       cor: item.cor || unit?.cor || "",
       chassi5: unit ? String(unit.chassi || "").slice(-5) : "",
-      placa: unit?.placa || ""
+      placa: unit?.placa || "",
+      ...(unit ? { selecionadoPeloAdministrador: true } : {})
     };
   });
 
@@ -5272,7 +5279,10 @@ async function handleSaveAdminEntrega(e) {
     modelo: row.querySelector(".entrega-unit-modelo")?.value || "",
     cor: row.querySelector(".entrega-unit-cor")?.value || "",
     chassi5: (row.querySelector(".entrega-unit-chassi")?.value || "").trim().toUpperCase(),
-    placa: (row.querySelector(".entrega-unit-placa")?.value || "").trim().toUpperCase()
+    placa: (row.querySelector(".entrega-unit-placa")?.value || "").trim().toUpperCase(),
+    ...(row.querySelector(".entrega-unit-id")?.value
+      ? { selecionadoPeloAdministrador: true }
+      : {})
   }));
 
   const chassisList = unidades.map(u => u.chassi5).filter(Boolean);
