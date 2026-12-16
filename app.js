@@ -362,6 +362,7 @@ let state = {
   editingMotoPhotoList: [] // armazena as até 6 fotos durante o modal de edição
 };
 let inventorySyncPromise = Promise.resolve();
+let inventorySyncFailureMessage = "";
 let documentScannerStream = null;
 let documentScannerFrame = 0;
 let documentScannerBusy = false;
@@ -1352,8 +1353,10 @@ function openAdminPanel() {
     console.error("Erro ao carregar valores internos:", error);
     showToast(error.message || "Não foi possível carregar os valores internos.");
   });
+  inventorySyncFailureMessage = "";
   inventorySyncPromise = refreshOrdersAndInventory().catch(error => {
     console.error("Erro ao atualizar estoque e reservas:", error);
+    inventorySyncFailureMessage = error.message || "Não foi possível atualizar o estoque.";
     showToast(error.message || "Não foi possível atualizar o estoque.");
     return false;
   });
@@ -2151,7 +2154,7 @@ function readDocumentFile(file) {
 async function handleSaveUnidade(event) {
   event.preventDefault();
   if (!(await inventorySyncPromise)) {
-    alert("Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
+    alert(inventorySyncFailureMessage || "Não foi possível sincronizar o estoque. Atualize o painel e tente novamente.");
     return;
   }
   const existingId = document.getElementById("unidadeId").value;
@@ -2349,6 +2352,9 @@ async function openAdminUnitDocument(unitId, kind) {
 }
 
 async function responseErrorMessage(response) {
+  if (response.status === 401) {
+    return "A senha do painel não coincide com ADMIN_PIN no Vercel. Configure a mesma senha nas variáveis do projeto e faça um novo deploy.";
+  }
   let message = `Falha no servidor (${response.status}).`;
   try {
     const result = await response.json();
@@ -5967,6 +5973,10 @@ async function handleSaveConfig(e) {
     return;
   }
 
+  const pixChanged = pixKey !== (state.config.pixKey || "")
+    || pixBank !== (state.config.pixBank || "")
+    || pixBeneficiary !== (state.config.pixBeneficiary || "");
+  const adminPinChanged = !!newPass && newPass !== state.adminPin;
   state.config.whatsappNumber = phone || "5598988888888";
   if (title) state.config.catalogTitle = title;
   state.config.pixKey = pixKey;
@@ -5981,21 +5991,23 @@ async function handleSaveConfig(e) {
 
   Storage.saveConfig(state.config);
   let pixSyncError = null;
-  try {
-    const response = await fetch("/api/pix", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-admin-pin": state.adminPin
-      },
-      body: JSON.stringify({ pixKey, pixBank, pixBeneficiary })
-    });
-    if (!response.ok) throw new Error(await responseErrorMessage(response));
-    state.pixConfigLoadError = "";
-    state.pixConfigLoading = false;
-  } catch (error) {
-    pixSyncError = error;
-    console.warn("Não foi possível sincronizar os dados PIX com o servidor:", error);
+  if (pixChanged) {
+    try {
+      const response = await fetch("/api/pix", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-pin": state.adminPin
+        },
+        body: JSON.stringify({ pixKey, pixBank, pixBeneficiary })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      state.pixConfigLoadError = "";
+      state.pixConfigLoading = false;
+    } catch (error) {
+      pixSyncError = error;
+      console.warn("Não foi possível sincronizar os dados PIX com o servidor:", error);
+    }
   }
 
   let configSyncError = null;
@@ -6004,9 +6016,12 @@ async function handleSaveConfig(e) {
     const configResult = await SupabaseDB.saveConfig(state.config);
     if (!configResult) configSyncError = new Error("Não foi possível sincronizar a senha e as configurações com o Supabase.");
   }
-  if (pixSyncError || configSyncError) {
+  if (pixSyncError || configSyncError || adminPinChanged) {
     const syncMessages = [pixSyncError?.message, configSyncError?.message].filter(Boolean).join(" ");
-    alert(`As configurações foram salvas neste navegador, mas parte dos dados não foi sincronizada para os outros clientes. ${syncMessages}`);
+    const pinMessage = adminPinChanged
+      ? " A nova senha do painel não altera a variável de servidor automaticamente. Atualize ADMIN_PIN nas variáveis do Vercel para o mesmo valor e faça um novo deploy; até lá, as APIs de estoque e PIX podem negar acesso."
+      : "";
+    alert(`As configurações foram salvas neste navegador, mas parte dos dados não foi sincronizada para os outros clientes. ${syncMessages}${pinMessage}`);
   } else {
     showToast("Configurações salvas e dados PIX sincronizados!");
   }

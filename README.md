@@ -176,7 +176,7 @@ NOTIFY pgrst, 'reload schema';
 ```
 O schema completo também inclui essa coluna e a migração.
 
-No primeiro acesso administrativo, altere a senha local em **Ajustes** para o mesmo valor forte de `ADMIN_PIN`. Essa senha local é usada para entrar na interface; a API também confere o segredo no servidor antes de ler ou gravar os dados internos.
+No primeiro acesso administrativo, use em **Ajustes** a mesma senha forte configurada em `ADMIN_PIN`. Se trocar a senha no painel, atualize também `ADMIN_PIN` nas variáveis do projeto Vercel e faça um novo deploy; até concluir isso, as APIs protegidas de estoque, valores e PIX continuarão recusando ações autenticadas.
 
 Os endpoints `/api/unidades`, `/api/valores` e `/api/pix` funcionam como Vercel Functions. A leitura pública de `/api/pix` retorna somente a chave, o banco e o favorecido; a gravação exige a senha administrativa validada no servidor. Sem as variáveis, os dados PIX ficam salvos apenas no navegador atual e não são compartilhados com os clientes.
 
