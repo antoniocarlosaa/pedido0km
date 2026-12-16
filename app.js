@@ -365,6 +365,7 @@ let inventorySyncPromise = Promise.resolve();
 let documentScannerStream = null;
 let documentScannerFrame = 0;
 let documentScannerBusy = false;
+let documentScannerTargetRow = null;
 
 // Formatação Monetária BRL
 const formatMoney = (val) => {
@@ -1738,13 +1739,6 @@ function openUnidadeModal(unitId = "") {
   document.getElementById("modalUnidadeTitulo").textContent = unit ? "Editar compra" : "Cadastrar compra";
   document.getElementById("unidadeId").value = unit ? unit.id : "";
   const fields = {
-    unidadeNota: unit?.numeroNota || "",
-    unidadeComprador: unit?.comprador || "",
-    unidadeConcessionaria: unit?.concessionaria || "",
-    unidadeCidadeCompra: unit?.cidadeCompra || "",
-    unidadeUfCompra: unit?.ufCompra || "",
-    unidadeDataFaturamento: unit?.dataFaturamento || "",
-    unidadeDataRecebimento: unit?.dataRecebimento || "",
     unidadeViagemNumero: unit?.viagemNumero || "",
     unidadeViagemData: unit?.viagemData || getTodayISO(),
     unidadeCliente: unit?.cliente || "",
@@ -1754,8 +1748,6 @@ function openUnidadeModal(unitId = "") {
     unidadeDataEntrega: unit?.dataEntrega || ""
   };
   Object.entries(fields).forEach(([id, value]) => { document.getElementById(id).value = value; });
-  document.getElementById("unidadeCodigoTipo").value = unit?.codigoDocumentoTipo || "NF-e";
-  document.getElementById("unidadeCodigoDocumento").value = unit?.codigoDocumento || "";
   const entries = document.getElementById("unidadeEntradasMotos");
   entries.innerHTML = "";
   addUnitEntry(unit);
@@ -1763,8 +1755,6 @@ function openUnidadeModal(unitId = "") {
   addButton.classList.toggle("hidden", !!unit);
   document.getElementById("unidadeViagemNumero").required = !unit;
   document.getElementById("unidadeViagemData").required = !unit;
-  document.getElementById("unidadeNfeImportStatus").textContent =
-    "O arquivo é lido localmente; confira os campos extraídos antes de salvar.";
   const modal = document.getElementById("modalUnidadeMoto");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
@@ -1810,6 +1800,46 @@ function addUnitEntry(unit = null) {
       <label class="text-xs font-semibold text-slate-700 sm:col-span-2">CRLV desta moto (PDF ou imagem)
         <input data-unit-file="crlv" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs">
       </label>
+      <label class="text-xs font-semibold text-slate-700">Número da nota fiscal
+        <input data-unit-field="numeroNota" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Faturado em nome de
+        <input data-unit-field="comprador" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Loja / concessionária
+        <input data-unit-field="concessionaria" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Cidade da loja
+        <input data-unit-field="cidadeCompra" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">UF da loja
+        <input data-unit-field="ufCompra" maxlength="2" placeholder="UF" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm uppercase">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Data de faturamento da NF
+        <input data-unit-field="dataFaturamento" type="date" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Data de recebimento
+        <input data-unit-field="dataRecebimento" type="date" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">Tipo do código
+        <select data-unit-field="codigoDocumentoTipo" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+          <option value="NF-e">Nota fiscal / NF-e</option>
+          <option value="CRLV">QR Code do CRLV</option>
+        </select>
+      </label>
+      <div class="sm:col-span-2 flex items-end gap-2">
+        <label class="text-xs font-semibold text-slate-700 flex-1">Código de barras / QR
+          <input data-unit-field="codigoDocumento" data-preserve-case maxlength="2000" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm font-mono">
+        </label>
+        <button type="button" data-unit-action="scan-document" class="shrink-0 px-3 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">Ler código</button>
+      </div>
+      <label class="text-xs font-semibold text-slate-700">XML desta NF-e
+        <input data-unit-file="xml" type="file" accept=".xml,text/xml,application/xml" class="mt-1 block w-full text-xs">
+      </label>
+      <p data-unit-nfe-status class="text-[11px] text-blue-800 sm:col-span-2">Importação do XML é local; confira os campos desta moto antes de salvar.</p>
+      <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Nota fiscal desta moto (PDF ou imagem)
+        <input data-unit-file="nota" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs">
+      </label>
     </div>`;
   container.appendChild(row);
   const modelSelect = row.querySelector('[data-unit-field="modelo"]');
@@ -1824,6 +1854,15 @@ function addUnitEntry(unit = null) {
   row.querySelector('[data-unit-field="renavam"]').value = unit?.renavam || "";
   row.querySelector('[data-unit-field="placa"]').value = unit?.placa || "";
   row.querySelector('[data-unit-field="status"]').value = unit?.status || "Comprada";
+  row.querySelector('[data-unit-field="numeroNota"]').value = unit?.numeroNota || "";
+  row.querySelector('[data-unit-field="comprador"]').value = unit?.comprador || "";
+  row.querySelector('[data-unit-field="concessionaria"]').value = unit?.concessionaria || "";
+  row.querySelector('[data-unit-field="cidadeCompra"]').value = unit?.cidadeCompra || "";
+  row.querySelector('[data-unit-field="ufCompra"]').value = unit?.ufCompra || "";
+  row.querySelector('[data-unit-field="dataFaturamento"]').value = unit?.dataFaturamento || "";
+  row.querySelector('[data-unit-field="dataRecebimento"]').value = unit?.dataRecebimento || "";
+  row.querySelector('[data-unit-field="codigoDocumentoTipo"]').value = unit?.codigoDocumentoTipo || "NF-e";
+  row.querySelector('[data-unit-field="codigoDocumento"]').value = unit?.codigoDocumento || "";
   toggleUnitEntryModel(row);
   populateUnitEntryColors(row, unit?.cor || "");
   return row;
@@ -1883,18 +1922,19 @@ function normalizeModelName(value) {
 function handleNfeXmlImport(event) {
   const file = event.target.files[0];
   if (!file) return;
+  const entry = event.target.closest(".unit-entry");
+  const statusElement = entry?.querySelector("[data-unit-nfe-status]");
+  if (!entry || !statusElement) return;
   if (file.size > 5 * 1024 * 1024) {
-    showToast("O XML da NF-e deve ter até 5 MB.");
+    statusElement.textContent = "O XML da NF-e deve ter até 5 MB.";
     event.target.value = "";
     return;
   }
 
   const reader = new FileReader();
-  reader.onerror = () => showToast("Não foi possível ler o XML selecionado.");
+  reader.onerror = () => { statusElement.textContent = "Não foi possível ler o XML selecionado."; };
   reader.onload = () => {
     try {
-      const firstEntry = document.querySelector("#unidadeEntradasMotos .unit-entry");
-      if (!firstEntry) throw new Error("Adicione uma moto antes de importar o XML.");
       const documentXml = new DOMParser().parseFromString(String(reader.result || ""), "application/xml");
       if (documentXml.getElementsByTagName("parsererror").length) {
         throw new Error("O arquivo selecionado não contém um XML válido.");
@@ -1921,7 +1961,10 @@ function handleNfeXmlImport(event) {
       const invoiceDate = invoiceInfo
         ? (getXmlText(invoiceInfo, "dhEmi") || getXmlText(invoiceInfo, "dEmi")).slice(0, 10)
         : "";
+      const nfeElement = findXmlElement(documentXml, "infNFe");
+      const accessKey = getXmlText(documentXml, "chNFe") || (nfeElement?.getAttribute("Id") || "").replace(/^NFe/, "");
       const extracted = [];
+      const field = name => entry.querySelector(`[data-unit-field="${name}"]`);
 
       if (modelName) {
         const normalized = normalizeModelName(modelName);
@@ -1930,75 +1973,81 @@ function handleNfeXmlImport(event) {
           return normalized.includes(knownName) || knownName.includes(normalized);
         });
         if (match) {
-          firstEntry.querySelector('[data-unit-field="modelo"]').value = match.id;
-          firstEntry.querySelector('[data-unit-field="modeloManual"]').value = "";
+          field("modelo").value = match.id;
+          field("modeloManual").value = "";
         } else {
-          firstEntry.querySelector('[data-unit-field="modelo"]').value = "__manual__";
-          firstEntry.querySelector('[data-unit-field="modeloManual"]').value = modelName;
+          field("modelo").value = "__manual__";
+          field("modeloManual").value = modelName;
         }
-        toggleUnitEntryModel(firstEntry);
-        populateUnitEntryColors(firstEntry);
+        toggleUnitEntryModel(entry);
+        populateUnitEntryColors(entry);
         extracted.push("modelo");
       }
       if (color) {
-        populateUnitEntryColors(firstEntry, color);
+        populateUnitEntryColors(entry, color);
         extracted.push("cor");
       }
       if (chassis) {
-        firstEntry.querySelector('[data-unit-field="chassi"]').value = chassis;
+        field("chassi").value = chassis;
         extracted.push("chassi");
       }
       if (renavam) {
-        firstEntry.querySelector('[data-unit-field="renavam"]').value = renavam.replace(/\D/g, "");
+        field("renavam").value = renavam.replace(/\D/g, "");
         extracted.push("Renavam");
       }
       if (plate) {
-        firstEntry.querySelector('[data-unit-field="placa"]').value = plate;
+        field("placa").value = plate;
         extracted.push("placa");
       }
       if (yearMade || yearModel) {
-        firstEntry.querySelector('[data-unit-field="ano"]').value = [yearMade, yearModel].filter(Boolean).join("/");
+        field("ano").value = [yearMade, yearModel].filter(Boolean).join("/");
         extracted.push("ano/modelo");
       }
       if (invoiceInfo && getXmlText(invoiceInfo, "nNF")) {
-        document.getElementById("unidadeNota").value = getXmlText(invoiceInfo, "nNF");
+        field("numeroNota").value = getXmlText(invoiceInfo, "nNF");
         extracted.push("número da nota");
       }
       if (issuer && getXmlText(issuer, "xNome")) {
-        document.getElementById("unidadeConcessionaria").value = getXmlText(issuer, "xNome");
+        field("concessionaria").value = getXmlText(issuer, "xNome");
         extracted.push("emitente");
       }
       if (issuerAddress && getXmlText(issuerAddress, "xMun")) {
-        document.getElementById("unidadeCidadeCompra").value = getXmlText(issuerAddress, "xMun");
+        field("cidadeCompra").value = getXmlText(issuerAddress, "xMun");
         extracted.push("cidade");
       }
       if (issuerAddress && getXmlText(issuerAddress, "UF")) {
-        document.getElementById("unidadeUfCompra").value = getXmlText(issuerAddress, "UF").toUpperCase();
+        field("ufCompra").value = getXmlText(issuerAddress, "UF").toUpperCase();
         extracted.push("UF");
       }
       if (invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
-        document.getElementById("unidadeDataFaturamento").value = invoiceDate;
+        field("dataFaturamento").value = invoiceDate;
         extracted.push("data");
+      }
+      if (accessKey) {
+        field("codigoDocumento").value = accessKey;
+        extracted.push("chave de acesso");
       }
 
       const status = extracted.length
         ? `Importado localmente: ${extracted.join(", ")}. Confira os dados antes de salvar.`
         : "Nenhum dado compatível foi encontrado no XML. Preencha os campos manualmente.";
-      document.getElementById("unidadeNfeImportStatus").textContent = status;
+      statusElement.textContent = status;
       showToast(extracted.length ? "Dados da NF-e preenchidos. Confira antes de salvar." : "Não foram encontrados dados para preencher.");
     } catch (error) {
       console.error("Erro ao interpretar XML da NF-e:", error);
-      document.getElementById("unidadeNfeImportStatus").textContent = error.message;
+      statusElement.textContent = error.message;
       showToast(error.message || "Não foi possível interpretar o XML da NF-e.");
     }
   };
   reader.readAsText(file);
 }
 
-async function openDocumentScanner() {
+async function openDocumentScanner(targetRow) {
   const modal = document.getElementById("modalLeitorCodigo");
   const video = document.getElementById("leitorCodigoVideo");
   const status = document.getElementById("leitorCodigoStatus");
+  if (!targetRow) return;
+  documentScannerTargetRow = targetRow;
   if (!navigator.mediaDevices?.getUserMedia || typeof window.BarcodeDetector !== "function") {
     showToast("Leitura por câmera indisponível neste navegador. Use o campo do código ou anexe o documento.");
     return;
@@ -2035,11 +2084,14 @@ async function openDocumentScanner() {
             documentScannerFrame = requestAnimationFrame(scanFrame);
             return;
           }
-          document.getElementById("unidadeCodigoDocumento").value = trimmedValue;
-          if (document.getElementById("unidadeCodigoTipo").value === "NF-e") {
+          const codeField = documentScannerTargetRow?.querySelector('[data-unit-field="codigoDocumento"]');
+          const codeType = documentScannerTargetRow?.querySelector('[data-unit-field="codigoDocumentoTipo"]')?.value;
+          const invoiceNumber = documentScannerTargetRow?.querySelector('[data-unit-field="numeroNota"]');
+          if (codeField) codeField.value = trimmedValue;
+          if (codeType === "NF-e") {
             const accessKey = trimmedValue.match(/(?:^|[^\d])(\d{44})(?:[^\d]|$)/)?.[1] || "";
-            if (accessKey && !document.getElementById("unidadeNota").value) {
-              document.getElementById("unidadeNota").value = accessKey.slice(25, 34).replace(/^0+/, "") || "0";
+            if (accessKey && invoiceNumber && !invoiceNumber.value) {
+              invoiceNumber.value = accessKey.slice(25, 34).replace(/^0+/, "") || "0";
             }
           }
           closeDocumentScanner();
@@ -2076,6 +2128,7 @@ function closeDocumentScanner() {
     modal.classList.add("hidden");
     modal.classList.remove("flex");
   }
+  documentScannerTargetRow = null;
 }
 
 function readDocumentFile(file) {
@@ -2116,7 +2169,6 @@ async function handleSaveUnidade(event) {
   }
   let unitSaved = false;
   try {
-    const invoiceFile = await readDocumentFile(document.getElementById("unidadeArquivoNota").files[0]);
     const submittedChassis = new Set();
     const note = uppercaseText(document.getElementById("unidadeObservacao").value);
     const submittedUnits = [];
@@ -2162,15 +2214,15 @@ async function handleSaveUnidade(event) {
         pedidoCodigo: old?.pedidoCodigo || "",
         entregaAnterior: old?.entregaAnterior || null,
         createdAt: old?.createdAt || new Date().toISOString(),
-        numeroNota: uppercaseText(document.getElementById("unidadeNota").value),
-        comprador: uppercaseText(document.getElementById("unidadeComprador").value),
-        concessionaria: uppercaseText(document.getElementById("unidadeConcessionaria").value),
-        cidadeCompra: uppercaseText(document.getElementById("unidadeCidadeCompra").value),
-        ufCompra: document.getElementById("unidadeUfCompra").value.trim().toUpperCase(),
-        codigoDocumentoTipo: document.getElementById("unidadeCodigoTipo").value,
-        codigoDocumento: document.getElementById("unidadeCodigoDocumento").value.trim(),
-        dataFaturamento: document.getElementById("unidadeDataFaturamento").value,
-        dataRecebimento: document.getElementById("unidadeDataRecebimento").value,
+        numeroNota: uppercaseText(value("numeroNota")),
+        comprador: uppercaseText(value("comprador")),
+        concessionaria: uppercaseText(value("concessionaria")),
+        cidadeCompra: uppercaseText(value("cidadeCompra")),
+        ufCompra: value("ufCompra").trim().toUpperCase(),
+        codigoDocumentoTipo: value("codigoDocumentoTipo"),
+        codigoDocumento: value("codigoDocumento").trim(),
+        dataFaturamento: value("dataFaturamento"),
+        dataRecebimento: value("dataRecebimento"),
         viagemNumero: tripNumber,
         viagemData: tripDate,
         cliente: uppercaseText(document.getElementById("unidadeCliente").value),
@@ -2204,6 +2256,13 @@ async function handleSaveUnidade(event) {
       }
       const movementChanged = !old
         || old.status !== unit.status
+        || old.numeroNota !== unit.numeroNota
+        || old.comprador !== unit.comprador
+        || old.concessionaria !== unit.concessionaria
+        || old.cidadeCompra !== unit.cidadeCompra
+        || old.ufCompra !== unit.ufCompra
+        || old.codigoDocumento !== unit.codigoDocumento
+        || old.dataFaturamento !== unit.dataFaturamento
         || old.dataRecebimento !== unit.dataRecebimento
         || old.dataVenda !== unit.dataVenda
         || old.dataEntrega !== unit.dataEntrega
@@ -2219,7 +2278,7 @@ async function handleSaveUnidade(event) {
           observacao: note || (old ? "Dados da unidade atualizados" : "Cadastro inicial")
         });
       }
-      unit.notaFiscalFile = invoiceFile;
+      unit.notaFiscalFile = await readDocumentFile(row.querySelector('[data-unit-file="nota"]').files[0]);
       unit.crlvFile = await readDocumentFile(row.querySelector('[data-unit-file="crlv"]').files[0]);
       submittedUnits.push(unit);
     }
@@ -4764,11 +4823,9 @@ function renderAdminEntregas() {
     const isPagFinalizado = pag.status === "Finalizado";
 
     const unidadesInfo = (ent.unidades && ent.unidades.length > 0)
-      ? ent.unidades.filter(u => u.chassi5 || u.placa || u.lojaOrigem || u.notaFiscal).map((u, i) => `
+      ? ent.unidades.filter(u => u.chassi5 || u.placa).map((u, i) => `
           <span class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px]">
             <strong class="text-slate-700">#${i + 1}</strong>
-            ${u.lojaOrigem ? `<span>${escapeHtml(u.lojaOrigem)}</span>` : ""}
-            ${u.notaFiscal ? `<span class="font-mono">NF: ${escapeHtml(u.notaFiscal)}</span>` : ""}
             ${u.chassi5 ? `<span class="font-mono text-slate-900">Chassi: ...${escapeHtml(u.chassi5)}</span>` : ""}
             ${u.placa ? `<span class="font-mono text-red-700 font-bold">Placa: ${escapeHtml(u.placa)}</span>` : ""}
           </span>
@@ -5080,7 +5137,6 @@ function openAdminEntregaModal(orderId, forceComprouMais = false) {
 
   // Monta linhas de Chassi (5 últimos) + Placa por unidade
   renderEntregaUnidadesRows(normalized);
-  stopInvoiceScanner();
 
   // Monta extras do dia
   entregaDraftExtras = (normalized.entrega.extrasDia || []).map(x => ({ ...x }));
@@ -5098,7 +5154,6 @@ function openAdminEntregaModal(orderId, forceComprouMais = false) {
 function closeAdminEntregaModal() {
   const modal = document.getElementById("modalAdminEntrega");
   if (!modal) return;
-  stopInvoiceScanner();
   modal.classList.add("hidden");
   modal.classList.remove("flex");
 }
@@ -5149,111 +5204,17 @@ function renderEntregaUnidadesRows(order) {
           <input type="hidden" class="entrega-unit-modelo" value="${escapeHtml(item.nome || item.modelo)}">
           <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(item.cor || selectedUnit?.cor || "")}">
         </div>
-        <div class="sm:col-span-6">
-          <label class="block text-[10px] font-bold text-slate-600 mb-1">Loja da compra</label>
-          <input type="text" placeholder="Concessionária / loja" value="${escapeHtml(prev.lojaOrigem || legacyStore)}" class="entrega-unit-loja w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-red-500">
-        </div>
-        <div class="sm:col-span-3">
-          <label class="block text-[10px] font-bold text-slate-600 mb-1">Número da nota fiscal</label>
-          <input type="text" placeholder="Número NF" value="${escapeHtml(prev.notaFiscal || "")}" class="entrega-unit-nota w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-red-500">
-        </div>
-        <div class="sm:col-span-3">
-          <label class="block text-[10px] font-bold text-slate-600 mb-1">Data da compra</label>
-          <input type="date" value="${escapeHtml(prev.dataCompra || "")}" class="entrega-unit-data-compra w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-red-500">
-        </div>
-        <div class="sm:col-span-10">
-          <label class="block text-[10px] font-bold text-slate-600 mb-1">Código de barras / QR da nota</label>
-          <input type="text" placeholder="Leia com a câmera ou digite o código" value="${escapeHtml(prev.notaCodigo || "")}" class="entrega-unit-nota-codigo w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-red-500">
-        </div>
-        <div class="sm:col-span-2">
-          <label class="block text-[10px] font-bold text-slate-600 mb-1">Leitura</label>
-          <button type="button" onclick="startInvoiceScanner(${idx})" class="w-full px-2.5 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold inline-flex justify-center items-center gap-1"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i>Ler</button>
-        </div>
         <div class="sm:col-span-5">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">5 últimos nº Chassi</label>
           <input type="text" maxlength="5" placeholder="Ex: 12345" value="${escapeHtml(selectedUnit ? String(selectedUnit.chassi || "").slice(-5) : (prev.chassi5 || fallbackChassi))}" ${selectedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-chassi w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
-        <div class="sm:col-span-5">
+        <div class="sm:col-span-4">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">Placa da Moto</label>
           <input type="text" maxlength="8" placeholder="Ex: ABC1D23 (ou 0KM)" value="${escapeHtml(selectedUnit ? selectedUnit.placa : (prev.placa || fallbackPlaca))}" ${selectedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-placa w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
       </div>
     `;
   }).join("");
-  lucide.createIcons();
-}
-
-let invoiceScanner = null;
-
-async function startInvoiceScanner(unitIndex) {
-  const panel = document.getElementById("invoiceScannerPanel");
-  const status = document.getElementById("invoiceScannerStatus");
-  const rows = document.querySelectorAll("#entregaUnidadesList [data-unit-row]");
-  const target = rows[unitIndex]?.querySelector(".entrega-unit-nota-codigo");
-  if (!target) return;
-
-  if (!window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) {
-    status.textContent = "Leitor indisponível. Digite o código no campo da nota.";
-    panel.classList.remove("hidden");
-    return;
-  }
-  if (!navigator.mediaDevices?.getUserMedia) {
-    status.textContent = "A câmera precisa de uma conexão segura (HTTPS). Digite o código no campo da nota.";
-    panel.classList.remove("hidden");
-    return;
-  }
-
-  await stopInvoiceScanner();
-  panel.classList.remove("hidden");
-  status.textContent = "Aponte a câmera para o código de barras ou QR da nota fiscal.";
-  try {
-    const formats = [
-      Html5QrcodeSupportedFormats.QR_CODE,
-      Html5QrcodeSupportedFormats.CODE_128,
-      Html5QrcodeSupportedFormats.CODE_39,
-      Html5QrcodeSupportedFormats.EAN_13,
-      Html5QrcodeSupportedFormats.EAN_8,
-      Html5QrcodeSupportedFormats.ITF,
-      Html5QrcodeSupportedFormats.PDF_417,
-      Html5QrcodeSupportedFormats.DATA_MATRIX
-    ];
-    invoiceScanner = new Html5Qrcode("invoiceScannerReader", { formatsToSupport: formats });
-    await invoiceScanner.start(
-      { facingMode: "environment" },
-      {
-        fps: 10,
-        qrbox: (width, height) => ({
-          width: Math.min(260, Math.floor(width * 0.9)),
-          height: Math.min(180, Math.floor(height * 0.7))
-        })
-      },
-      decodedText => {
-        target.value = decodedText;
-        target.dispatchEvent(new Event("input", { bubbles: true }));
-        status.textContent = "Código lido. Confira o conteúdo e salve os dados da viagem.";
-        stopInvoiceScanner(false);
-      },
-      () => {}
-    );
-  } catch (error) {
-    status.textContent = error.message || "Não foi possível abrir a câmera. Verifique a permissão do navegador.";
-    stopInvoiceScanner(false);
-  }
-}
-
-async function stopInvoiceScanner(hidePanel = true) {
-  if (invoiceScanner) {
-    const scanner = invoiceScanner;
-    invoiceScanner = null;
-    try {
-      await scanner.stop();
-    } catch {}
-    try {
-      scanner.clear();
-    } catch {}
-  }
-  const panel = document.getElementById("invoiceScannerPanel");
-  if (hidePanel && panel) panel.classList.add("hidden");
 }
 
 function updateEntregaUnitSelection(select) {
@@ -5456,10 +5417,6 @@ async function handleSaveAdminEntrega(e) {
     id: row.querySelector(".entrega-unit-modelo-id")?.value || "",
     modelo: row.querySelector(".entrega-unit-modelo")?.value || "",
     cor: row.querySelector(".entrega-unit-cor")?.value || "",
-    lojaOrigem: (row.querySelector(".entrega-unit-loja")?.value || "").trim(),
-    notaFiscal: (row.querySelector(".entrega-unit-nota")?.value || "").trim(),
-    dataCompra: row.querySelector(".entrega-unit-data-compra")?.value || "",
-    notaCodigo: (row.querySelector(".entrega-unit-nota-codigo")?.value || "").trim(),
     chassi5: (row.querySelector(".entrega-unit-chassi")?.value || "").trim().toUpperCase(),
     placa: (row.querySelector(".entrega-unit-placa")?.value || "").trim().toUpperCase(),
     ...(row.querySelector(".entrega-unit-id")?.value
@@ -6015,7 +5972,10 @@ async function handleSaveConfig(e) {
   state.config.pixKey = pixKey;
   state.config.pixBank = pixBank;
   state.config.pixBeneficiary = pixBeneficiary;
-  if (newPass) state.config.adminPin = newPass;
+  if (newPass) {
+    state.config.adminPin = newPass;
+    state.config.adminPinHash = "";
+  }
   state.config.supabaseUrl = supaUrl;
   state.config.supabaseKey = supaKey;
 
@@ -6038,12 +5998,15 @@ async function handleSaveConfig(e) {
     console.warn("Não foi possível sincronizar os dados PIX com o servidor:", error);
   }
 
+  let configSyncError = null;
   if (typeof SupabaseDB !== "undefined") {
     SupabaseDB.init();
-    SupabaseDB.saveConfig(state.config);
+    const configResult = await SupabaseDB.saveConfig(state.config);
+    if (!configResult) configSyncError = new Error("Não foi possível sincronizar a senha e as configurações com o Supabase.");
   }
-  if (pixSyncError) {
-    alert(`As configurações foram salvas neste navegador, mas os dados PIX não foram sincronizados para os outros clientes. ${pixSyncError.message}`);
+  if (pixSyncError || configSyncError) {
+    const syncMessages = [pixSyncError?.message, configSyncError?.message].filter(Boolean).join(" ");
+    alert(`As configurações foram salvas neste navegador, mas parte dos dados não foi sincronizada para os outros clientes. ${syncMessages}`);
   } else {
     showToast("Configurações salvas e dados PIX sincronizados!");
   }
@@ -6321,6 +6284,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("unidadeEntradasMotos").addEventListener("change", event => {
     const row = event.target.closest(".unit-entry");
     if (!row) return;
+    if (event.target.matches('[data-unit-file="xml"]')) handleNfeXmlImport(event);
     if (event.target.matches('[data-unit-field="modelo"]')) {
       toggleUnitEntryModel(row);
       populateUnitEntryColors(row);
@@ -6328,6 +6292,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (event.target.matches('[data-unit-field="cor"]')) toggleUnitEntryColor(row);
   });
   document.getElementById("unidadeEntradasMotos").addEventListener("click", event => {
+    const scanButton = event.target.closest('[data-unit-action="scan-document"]');
+    if (scanButton) {
+      openDocumentScanner(scanButton.closest(".unit-entry"));
+      return;
+    }
     const removeButton = event.target.closest(".btnRemoverMoto");
     if (!removeButton) return;
     removeButton.closest(".unit-entry").remove();
@@ -6335,8 +6304,6 @@ document.addEventListener("DOMContentLoaded", () => {
       heading.textContent = `Moto ${index + 1}`;
     });
   });
-  document.getElementById("unidadeArquivoXmlNfe").addEventListener("change", handleNfeXmlImport);
-  document.getElementById("btnLerCodigoCamera").addEventListener("click", openDocumentScanner);
   document.getElementById("btnFecharLeitorCodigo").addEventListener("click", closeDocumentScanner);
   document.getElementById("modalLeitorCodigo").addEventListener("click", event => {
     if (event.target.id === "modalLeitorCodigo") closeDocumentScanner();

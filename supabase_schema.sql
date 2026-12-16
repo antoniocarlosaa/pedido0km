@@ -89,6 +89,12 @@ ADD COLUMN IF NOT EXISTS endereco_loja TEXT DEFAULT '';
 ALTER TABLE public.pedidos
 ADD COLUMN IF NOT EXISTS vendedor_nome VARCHAR(150) NOT NULL DEFAULT '';
 
+CREATE TABLE IF NOT EXISTS public.configuracoes_app (
+    id VARCHAR(30) PRIMARY KEY,
+    config JSONB NOT NULL DEFAULT '{}'::JSONB,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Libera registros que estavam sob reserva, mantendo os status disponíveis para novos cadastros.
 UPDATE public.motocicletas
 SET disponibilidade = 'Disponível para pedidos',
