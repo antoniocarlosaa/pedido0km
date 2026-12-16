@@ -54,6 +54,7 @@ const SupabaseDB = {
     if (!this.isReady()) return;
     await this.syncMotos();
     await this.syncOrders();
+    await this.syncConfig();
   },
 
   // Sincronização das Motocicletas
@@ -226,19 +227,71 @@ const SupabaseDB = {
           totalValor: Number(p.total_valor)
         }));
 
-        if (cloudOrders.length > 0 || state.orders.length === 0) {
-          state.orders = cloudOrders;
-          Storage.saveOrders(cloudOrders);
-          if (typeof renderAdminPedidos === "function") renderAdminPedidos();
-          if (typeof renderAdminEntregas === "function") renderAdminEntregas();
-          if (typeof renderAdminRelatorios === "function") renderAdminRelatorios();
-          console.log(`Sincronizados ${cloudOrders.length} pedidos do Supabase.`);
+        const cloudIds = new Set(cloudOrders.map(order => order.id));
+        const localOrders = (state.orders || []).map(normalizeOrder);
+        for (const localOrder of localOrders) {
+          if (cloudIds.has(localOrder.id)) continue;
+          const saved = await this.saveOrder(localOrder);
+          if (saved) {
+            cloudOrders.push(localOrder);
+            cloudIds.add(localOrder.id);
+          }
         }
+
+        const mergedOrders = new Map(localOrders.map(order => [order.id, order]));
+        cloudOrders.forEach(order => mergedOrders.set(order.id, order));
+        state.orders = Array.from(mergedOrders.values()).sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+        Storage.saveOrders(state.orders);
+        if (typeof renderAdminPedidos === "function") renderAdminPedidos();
+        if (typeof renderAdminEntregas === "function") renderAdminEntregas();
+        if (typeof renderAdminRelatorios === "function") renderAdminRelatorios();
+        console.log(`Sincronizados ${cloudOrders.length} pedidos do Supabase.`);
       }
       return true;
     } catch (err) {
       console.warn("Não foi possível sincronizar pedidos do Supabase:", err);
       return false;
+    }
+  },
+
+  async syncConfig() {
+    if (!this.isReady()) return;
+    try {
+      const { data, error } = await this.client
+        .from("configuracoes_app")
+        .select("config")
+        .eq("id", "global")
+        .maybeSingle();
+
+      if (error) throw error;
+      if (data?.config) {
+        state.config = { ...state.config, ...data.config };
+        Storage.saveConfig(state.config);
+      } else {
+        await this.saveConfig(state.config);
+      }
+    } catch (error) {
+      console.warn("Não foi possível sincronizar configurações administrativas:", error);
+    }
+  },
+
+  async saveConfig(config) {
+    if (!this.isReady()) return null;
+    const sharedConfig = {
+      adminPinHash: config.adminPinHash || await hashAdminPin(config.adminPin || "admin123"),
+      whatsappNumber: config.whatsappNumber || "5598988888888",
+      catalogTitle: config.catalogTitle || "REI DAS MOTOS 0KM"
+    };
+    try {
+      const { data, error } = await this.client
+        .from("configuracoes_app")
+        .upsert({ id: "global", config: sharedConfig, updated_at: new Date().toISOString() })
+        .select();
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.warn("Não foi possível salvar configurações na nuvem:", error);
+      return null;
     }
   },
 

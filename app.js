@@ -325,6 +325,7 @@ const Storage = {
       pixBank: parsed.pixBank || "",
       pixBeneficiary: parsed.pixBeneficiary || "",
       adminPin: parsed.adminPin || "admin123",
+      adminPinHash: parsed.adminPinHash || "",
       supabaseUrl: parsed.supabaseUrl || DEFAULT_SUPABASE_CONFIG.url || "",
       supabaseKey: parsed.supabaseKey || DEFAULT_SUPABASE_CONFIG.key || ""
     };
@@ -1301,19 +1302,30 @@ function closeAdminAuth() {
   document.body.classList.remove("overflow-hidden");
 }
 
-function handleAdminLogin(e) {
+async function hashAdminPin(pin) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function handleAdminLogin(e) {
   e.preventDefault();
+  if (typeof SupabaseDB !== "undefined" && SupabaseDB.isReady()) {
+    await SupabaseDB.syncConfig();
+  }
   const inputPin = document.getElementById("adminPasswordInput").value.trim();
   const validPin = state.config.adminPin || "admin123";
+  const isValid = state.config.adminPinHash
+    ? await hashAdminPin(inputPin) === state.config.adminPinHash
+    : inputPin === validPin;
 
-  if (inputPin === validPin) {
+  if (isValid) {
     state.isAdminLoggedIn = true;
     state.adminPin = inputPin;
     closeAdminAuth();
     openAdminPanel();
     showToast("Acesso administrativo liberado!");
   } else {
-    alert("Senha incorreta. A senha padrão inicial é admin123");
+    alert("Senha incorreta. Confira a senha administrativa compartilhada.");
   }
 }
 
@@ -4752,9 +4764,11 @@ function renderAdminEntregas() {
     const isPagFinalizado = pag.status === "Finalizado";
 
     const unidadesInfo = (ent.unidades && ent.unidades.length > 0)
-      ? ent.unidades.filter(u => u.chassi5 || u.placa).map((u, i) => `
+      ? ent.unidades.filter(u => u.chassi5 || u.placa || u.lojaOrigem || u.notaFiscal).map((u, i) => `
           <span class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px]">
             <strong class="text-slate-700">#${i + 1}</strong>
+            ${u.lojaOrigem ? `<span>${escapeHtml(u.lojaOrigem)}</span>` : ""}
+            ${u.notaFiscal ? `<span class="font-mono">NF: ${escapeHtml(u.notaFiscal)}</span>` : ""}
             ${u.chassi5 ? `<span class="font-mono text-slate-900">Chassi: ...${escapeHtml(u.chassi5)}</span>` : ""}
             ${u.placa ? `<span class="font-mono text-red-700 font-bold">Placa: ${escapeHtml(u.placa)}</span>` : ""}
           </span>
@@ -5066,6 +5080,7 @@ function openAdminEntregaModal(orderId, forceComprouMais = false) {
 
   // Monta linhas de Chassi (5 últimos) + Placa por unidade
   renderEntregaUnidadesRows(normalized);
+  stopInvoiceScanner();
 
   // Monta extras do dia
   entregaDraftExtras = (normalized.entrega.extrasDia || []).map(x => ({ ...x }));
@@ -5083,6 +5098,7 @@ function openAdminEntregaModal(orderId, forceComprouMais = false) {
 function closeAdminEntregaModal() {
   const modal = document.getElementById("modalAdminEntrega");
   if (!modal) return;
+  stopInvoiceScanner();
   modal.classList.add("hidden");
   modal.classList.remove("flex");
 }
@@ -5133,17 +5149,111 @@ function renderEntregaUnidadesRows(order) {
           <input type="hidden" class="entrega-unit-modelo" value="${escapeHtml(item.nome || item.modelo)}">
           <input type="hidden" class="entrega-unit-cor" value="${escapeHtml(item.cor || selectedUnit?.cor || "")}">
         </div>
+        <div class="sm:col-span-6">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Loja da compra</label>
+          <input type="text" placeholder="Concessionária / loja" value="${escapeHtml(prev.lojaOrigem || legacyStore)}" class="entrega-unit-loja w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-red-500">
+        </div>
         <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Número da nota fiscal</label>
+          <input type="text" placeholder="Número NF" value="${escapeHtml(prev.notaFiscal || "")}" class="entrega-unit-nota w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-red-500">
+        </div>
+        <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Data da compra</label>
+          <input type="date" value="${escapeHtml(prev.dataCompra || "")}" class="entrega-unit-data-compra w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-red-500">
+        </div>
+        <div class="sm:col-span-10">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Código de barras / QR da nota</label>
+          <input type="text" placeholder="Leia com a câmera ou digite o código" value="${escapeHtml(prev.notaCodigo || "")}" class="entrega-unit-nota-codigo w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-red-500">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Leitura</label>
+          <button type="button" onclick="startInvoiceScanner(${idx})" class="w-full px-2.5 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold inline-flex justify-center items-center gap-1"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i>Ler</button>
+        </div>
+        <div class="sm:col-span-5">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">5 últimos nº Chassi</label>
           <input type="text" maxlength="5" placeholder="Ex: 12345" value="${escapeHtml(selectedUnit ? String(selectedUnit.chassi || "").slice(-5) : (prev.chassi5 || fallbackChassi))}" ${selectedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-chassi w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
-        <div class="sm:col-span-4">
+        <div class="sm:col-span-5">
           <label class="block text-[10px] font-bold text-slate-600 mb-1">Placa da Moto</label>
           <input type="text" maxlength="8" placeholder="Ex: ABC1D23 (ou 0KM)" value="${escapeHtml(selectedUnit ? selectedUnit.placa : (prev.placa || fallbackPlaca))}" ${selectedUnit ? "readonly" : ""} oninput="this.value = this.value.toUpperCase()" class="entrega-unit-placa w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:border-red-500">
         </div>
       </div>
     `;
   }).join("");
+  lucide.createIcons();
+}
+
+let invoiceScanner = null;
+
+async function startInvoiceScanner(unitIndex) {
+  const panel = document.getElementById("invoiceScannerPanel");
+  const status = document.getElementById("invoiceScannerStatus");
+  const rows = document.querySelectorAll("#entregaUnidadesList [data-unit-row]");
+  const target = rows[unitIndex]?.querySelector(".entrega-unit-nota-codigo");
+  if (!target) return;
+
+  if (!window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) {
+    status.textContent = "Leitor indisponível. Digite o código no campo da nota.";
+    panel.classList.remove("hidden");
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    status.textContent = "A câmera precisa de uma conexão segura (HTTPS). Digite o código no campo da nota.";
+    panel.classList.remove("hidden");
+    return;
+  }
+
+  await stopInvoiceScanner();
+  panel.classList.remove("hidden");
+  status.textContent = "Aponte a câmera para o código de barras ou QR da nota fiscal.";
+  try {
+    const formats = [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.ITF,
+      Html5QrcodeSupportedFormats.PDF_417,
+      Html5QrcodeSupportedFormats.DATA_MATRIX
+    ];
+    invoiceScanner = new Html5Qrcode("invoiceScannerReader", { formatsToSupport: formats });
+    await invoiceScanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: (width, height) => ({
+          width: Math.min(260, Math.floor(width * 0.9)),
+          height: Math.min(180, Math.floor(height * 0.7))
+        })
+      },
+      decodedText => {
+        target.value = decodedText;
+        target.dispatchEvent(new Event("input", { bubbles: true }));
+        status.textContent = "Código lido. Confira o conteúdo e salve os dados da viagem.";
+        stopInvoiceScanner(false);
+      },
+      () => {}
+    );
+  } catch (error) {
+    status.textContent = error.message || "Não foi possível abrir a câmera. Verifique a permissão do navegador.";
+    stopInvoiceScanner(false);
+  }
+}
+
+async function stopInvoiceScanner(hidePanel = true) {
+  if (invoiceScanner) {
+    const scanner = invoiceScanner;
+    invoiceScanner = null;
+    try {
+      await scanner.stop();
+    } catch {}
+    try {
+      scanner.clear();
+    } catch {}
+  }
+  const panel = document.getElementById("invoiceScannerPanel");
+  if (hidePanel && panel) panel.classList.add("hidden");
 }
 
 function updateEntregaUnitSelection(select) {
@@ -5346,6 +5456,10 @@ async function handleSaveAdminEntrega(e) {
     id: row.querySelector(".entrega-unit-modelo-id")?.value || "",
     modelo: row.querySelector(".entrega-unit-modelo")?.value || "",
     cor: row.querySelector(".entrega-unit-cor")?.value || "",
+    lojaOrigem: (row.querySelector(".entrega-unit-loja")?.value || "").trim(),
+    notaFiscal: (row.querySelector(".entrega-unit-nota")?.value || "").trim(),
+    dataCompra: row.querySelector(".entrega-unit-data-compra")?.value || "",
+    notaCodigo: (row.querySelector(".entrega-unit-nota-codigo")?.value || "").trim(),
     chassi5: (row.querySelector(".entrega-unit-chassi")?.value || "").trim().toUpperCase(),
     placa: (row.querySelector(".entrega-unit-placa")?.value || "").trim().toUpperCase(),
     ...(row.querySelector(".entrega-unit-id")?.value
@@ -5926,6 +6040,7 @@ async function handleSaveConfig(e) {
 
   if (typeof SupabaseDB !== "undefined") {
     SupabaseDB.init();
+    SupabaseDB.saveConfig(state.config);
   }
   if (pixSyncError) {
     alert(`As configurações foram salvas neste navegador, mas os dados PIX não foram sincronizados para os outros clientes. ${pixSyncError.message}`);

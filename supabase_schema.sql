@@ -261,6 +261,7 @@ ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
 ALTER TABLE public.motocicletas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pedidos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.itens_pedido ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.configuracoes_app ENABLE ROW LEVEL SECURITY;
 
 -- Limpar políticas antigas se já existirem
 DROP POLICY IF EXISTS "Catálogo público para consulta" ON public.motocicletas;
@@ -271,6 +272,7 @@ DROP POLICY IF EXISTS "Admin gerencia pedidos" ON public.pedidos;
 DROP POLICY IF EXISTS "Permissao pedidos" ON public.pedidos;
 DROP POLICY IF EXISTS "Inserção de itens do pedido" ON public.itens_pedido;
 DROP POLICY IF EXISTS "Permissao itens_pedido" ON public.itens_pedido;
+DROP POLICY IF EXISTS "Permissao configuracoes_app" ON public.configuracoes_app;
 
 -- Políticas de Acesso
 CREATE POLICY "Permissao motocicletas"
@@ -287,6 +289,12 @@ WITH CHECK (true);
 
 CREATE POLICY "Permissao itens_pedido"
 ON public.itens_pedido FOR ALL
+TO anon, authenticated
+USING (true)
+WITH CHECK (true);
+
+CREATE POLICY "Permissao configuracoes_app"
+ON public.configuracoes_app FOR ALL
 TO anon, authenticated
 USING (true)
 WITH CHECK (true);

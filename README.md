@@ -145,12 +145,15 @@ git push -u origin main
 ### 2. Configurar o Supabase
 1. No [supabase.com](https://supabase.com), crie um novo projeto.
 2. Acesse a aba **SQL Editor** no menu esquerdo.
-3. Cole o conteúdo do arquivo `supabase_schema.sql` e clique em **Run**.
+3. Cole o conteúdo do arquivo `supabase_schema.sql` e clique em **Run**. Ao atualizar um projeto existente, execute o arquivo novamente para criar a tabela de configurações compartilhadas.
 4. Acesse **Project Settings > API**:
    - Copie a **Project URL** (ex: `https://xyz.supabase.co`).
    - Copie a **anon public key** (`eyJ...`).
 5. No catálogo (pelo navegador), abra o **Painel Admin > Ajustes & Backup**, cole essas duas chaves e clique em **Salvar Configurações**.
 6. O status mudará imediatamente para **"Conectado à Nuvem (Supabase)"**!
+7. Abra o catálogo no aparelho que contém os dados antigos e aguarde a sincronização com a internet; pedidos locais ausentes serão enviados ao Supabase para que os outros aparelhos os carreguem.
+
+As compras por viagem guardam loja, data, número da nota e código lido separadamente para cada veículo. A leitura pela câmera requer HTTPS, permissão para usar a câmera e um navegador compatível com `BarcodeDetector`; também é possível digitar o código manualmente.
 
 Para habilitar o controle seguro das unidades, as reservas automáticas de estoque e a consulta de documentos em produção:
 1. Execute novamente o `supabase_schema.sql` no SQL Editor para criar/atualizar as tabelas e colunas, incluindo `disponibilidade_cores` e `tag` em `motocicletas`, `tipo_registro` e `endereco_loja` em `pedidos`, a tabela `checkout_pix` protegida para acesso somente pelo servidor, `pedido_codigo`, `entrega_anterior`, `viagem_numero` e `viagem_data` em `unidades_motos`, a tabela privada `precos_motos` e o bucket `documentos-motos`. O script também converte registros atuais marcados como **Sob Reserva** para **Disponível para pedidos**; nas cores, converte para **Disponível**.
