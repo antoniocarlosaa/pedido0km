@@ -137,9 +137,48 @@
   <!-- TÍTULO LIMPO + BUSCA RÁPIDA (ESTILO DA REFERÊNCIA) -->
   <!-- ========================================================================= -->
   <section class="bg-white">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-4 space-y-4">
+
+      <!-- TÍTULO DO MÊS / TABELA (CONFIGURÁVEL NO PAINEL ADMIN) -->
+      <div id="homeTabelaTituloBanner" class="hidden">
+        <div class="w-full rounded-2xl bg-[#111111] border border-gold-500 px-4 sm:px-6 py-3 sm:py-3.5 flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-center shadow-sm">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gold-500/20 border border-gold-400 text-gold-400 shrink-0">
+            <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+          </span>
+          <span id="homeTabelaTituloText" class="font-display font-extrabold text-base sm:text-xl md:text-2xl uppercase tracking-wider text-gold-300">
+            PREÇO DO MÊS
+          </span>
+        </div>
+      </div>
+
+      <!-- CONSULTA DE DOCUMENTOS NO TOPO E EM DESTAQUE -->
+      <div class="bg-gold-50/70 rounded-2xl border-2 border-gold-400/80 p-4 sm:p-5 shadow-xs">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+          <div class="flex items-start sm:items-center gap-3 min-w-0">
+            <span class="w-10 h-10 rounded-full bg-[#111111] border border-gold-400 flex items-center justify-center text-gold-400 shrink-0">
+              <i data-lucide="file-search" class="w-5 h-5"></i>
+            </span>
+            <div class="min-w-0">
+              <h2 class="text-sm sm:text-base font-display font-extrabold text-[#111111] uppercase tracking-tight">
+                Consulta de documentos da moto
+              </h2>
+              <p class="text-[11px] sm:text-xs text-neutral-600 mt-0.5">
+                Pesquise pela <strong class="text-[#111111]">placa</strong>, <strong class="text-[#111111]">chassi completo</strong> ou <strong class="text-[#111111]">últimos 5 caracteres</strong>.
+              </p>
+            </div>
+          </div>
+          <form id="formConsultaDocumentos" class="flex flex-col sm:flex-row gap-2 w-full lg:max-w-xl shrink-0">
+            <input id="consultaDocumentoIdentificador" required maxlength="40" autocomplete="off" placeholder="Placa, chassi completo ou últimos 5..." class="min-w-0 flex-1 px-4 py-2.5 bg-white border border-gold-300 rounded-full text-sm text-[#111111] placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-gold-400/40 focus:border-gold-600">
+            <button type="submit" class="px-5 py-2.5 btn-pill-primary text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shrink-0">
+              <i data-lucide="search" class="w-4 h-4 text-gold-400"></i>
+              <span>Consultar</span>
+            </button>
+          </form>
+        </div>
+        <div id="consultaDocumentosResultado" class="hidden mt-4"></div>
+      </div>
       
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-1">
         <div>
           <h1 class="text-2xl sm:text-3xl font-display font-extrabold text-[#111111] tracking-tight">
             Escolha sua moto
@@ -221,29 +260,6 @@
         Ver todos os modelos
       </button>
     </div>
-
-    <!-- CONSULTA DE DOCUMENTOS (COMPACTA E RECOLHÍVEL PARA MANTER A VITRINE LIMPA) -->
-    <details class="mt-10 bg-white rounded-2xl border border-neutral-200 overflow-hidden group">
-      <summary class="px-4 sm:px-5 py-3.5 cursor-pointer flex items-center justify-between gap-3 select-none hover:bg-gold-50/50 transition list-none">
-        <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-full bg-gold-50 border border-gold-200 flex items-center justify-center text-gold-700 shrink-0">
-            <i data-lucide="file-search" class="w-4 h-4"></i>
-          </span>
-          <div>
-            <h2 class="text-xs sm:text-sm font-bold text-[#111111]">Consulta de documentos da moto</h2>
-            <p class="text-[11px] text-neutral-500">Consulte pela placa, chassi completo ou últimos 5 caracteres</p>
-          </div>
-        </div>
-        <i data-lucide="chevron-down" class="w-4 h-4 text-neutral-400 transition-transform group-open:rotate-180 shrink-0"></i>
-      </summary>
-      <div class="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 border-t border-neutral-100">
-        <form id="formConsultaDocumentos" class="flex flex-col sm:flex-row gap-2 w-full sm:max-w-xl">
-          <input id="consultaDocumentoIdentificador" required maxlength="40" autocomplete="off" placeholder="Placa, chassi completo ou últimos 5 caracteres" class="min-w-0 flex-1 px-4 py-2.5 bg-white border border-neutral-200 rounded-full text-sm focus:outline-none focus:border-gold-500">
-          <button type="submit" class="px-5 py-2.5 bg-[#111111] hover:bg-neutral-800 text-white text-xs font-bold rounded-full shrink-0 transition">Consultar documentos</button>
-        </form>
-        <div id="consultaDocumentosResultado" class="hidden mt-4"></div>
-      </div>
-    </details>
 
   </main>
 
@@ -1033,6 +1049,12 @@
               <input type="text" id="configCatalogTitleInput" placeholder="REI DAS MOTOS 0KM" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm">
             </div>
 
+            <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-300 space-y-1.5">
+              <label class="block text-xs font-bold text-slate-900" for="configTabelaTituloInput">Título da Tabela / Mês (aparece em destaque na Home)</label>
+              <input type="text" id="configTabelaTituloInput" placeholder="Ex: PREÇO DE JANEIRO" class="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500">
+              <span class="text-[11px] text-slate-600 block">Ex.: digite <strong>PREÇO DE JANEIRO</strong> e ele aparecerá no topo da página inicial com destaque. Deixe em branco para ocultar.</span>
+            </div>
+
             <div class="pt-3 border-t border-slate-200 space-y-3">
               <div>
                 <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Dados para recebimento via PIX</h4>
@@ -1644,6 +1666,46 @@
       </div>
       <video id="leitorCodigoVideo" class="w-full aspect-video rounded-xl bg-slate-950 object-cover" muted playsinline></video>
       <p id="leitorCodigoStatus" class="text-xs text-slate-600">Aponte a câmera para o QR Code ou código de barras.</p>
+    </div>
+  </div>
+
+  <!-- MODAL LEVE DE FOTO AMPLIADA / ZOOM (SEM ESPECIFICAÇÕES) -->
+  <div id="modalFotoZoom" class="fixed inset-0 z-[80] bg-black/85 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-6">
+    <div class="relative w-full max-w-4xl bg-white rounded-2xl overflow-hidden shadow-2xl border border-gold-400/60 flex flex-col max-h-[94vh] animate-fadeIn">
+      <!-- Topo do lightbox -->
+      <div class="px-4 sm:px-5 py-3 bg-[#111111] text-white flex items-center justify-between gap-3 border-b border-gold-500/40">
+        <div class="min-w-0">
+          <h3 id="photoZoomTitle" class="font-display font-extrabold text-sm sm:text-base uppercase tracking-tight text-gold-300 truncate">Foto da moto</h3>
+          <span id="photoZoomCounter" class="text-[11px] text-neutral-300">1 / 1</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btnPhotoZoomToggle" type="button" class="px-3 py-1.5 rounded-full border border-gold-400/60 text-gold-300 hover:bg-gold-500/20 text-xs font-bold flex items-center gap-1.5 transition" title="Ativar ou desativar zoom">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+            <span id="txtPhotoZoomToggle" class="hidden sm:inline">Zoom</span>
+          </button>
+          <button id="btnClosePhotoZoom" type="button" class="p-2 rounded-full text-neutral-300 hover:text-white hover:bg-white/10 transition" aria-label="Fechar imagem">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Área da imagem com navegação e zoom -->
+      <div id="photoZoomStage" class="relative flex-1 bg-white flex items-center justify-center overflow-auto min-h-[300px] sm:min-h-[420px] p-3 sm:p-6">
+        <button id="btnPhotoZoomPrev" type="button" class="hidden absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-[#111111]/85 hover:bg-[#111111] border border-gold-400/60 text-gold-300 flex items-center justify-center shadow-lg transition" aria-label="Foto anterior">
+          <i data-lucide="chevron-left" class="w-5 h-5"></i>
+        </button>
+
+        <img id="photoZoomImg" src="" alt="Foto ampliada da moto" referrerpolicy="no-referrer" class="max-h-[68vh] w-auto max-w-full object-contain rounded-lg transition-transform duration-200 cursor-zoom-in select-none" onerror="this.src='https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=1000&q=80'">
+
+        <button id="btnPhotoZoomNext" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-[#111111]/85 hover:bg-[#111111] border border-gold-400/60 text-gold-300 flex items-center justify-center shadow-lg transition" aria-label="Próxima foto">
+          <i data-lucide="chevron-right" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Miniaturas (quando houver mais de 1 foto) -->
+      <div id="photoZoomThumbs" class="hidden px-4 py-3 bg-neutral-50 border-t border-neutral-200 flex items-center justify-center gap-2 overflow-x-auto scrollbar-none">
+        <!-- Inserido via JS -->
+      </div>
     </div>
   </div>
 

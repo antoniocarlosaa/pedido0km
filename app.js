@@ -321,6 +321,7 @@ const Storage = {
     return {
       whatsappNumber: parsed.whatsappNumber || "5598988888888",
       catalogTitle: parsed.catalogTitle || "REI DAS MOTOS 0KM",
+      tabelaTitulo: parsed.tabelaTitulo || "",
       pixKey: parsed.pixKey || "",
       pixBank: parsed.pixBank || "",
       pixBeneficiary: parsed.pixBeneficiary || "",
@@ -355,6 +356,7 @@ let state = {
   currentModalPhotoIndex: 0,
   currentModalColor: "",
   cardSelections: {}, // guarda { tipoCompra, cor } por moto no catálogo
+  photoZoom: { motoId: null, photos: [], index: 0, zoomed: false },
   priceModeDetailed: true, // exibe tanto preço para faturar quanto faturado
   isAdminLoggedIn: false,
   adminPin: "",
@@ -732,16 +734,28 @@ function renderCatalog() {
             </p>
           </div>
 
-          <!-- IMAGEM CENTRALIZADA NO FUNDO BRANCO -->
-          <div class="relative bg-white h-36 sm:h-40 my-2 flex items-center justify-center overflow-hidden">
-            ${tag ? renderMotoTag(tag, "absolute top-0 right-0 z-10") : ""}
+          <!-- IMAGEM CLICÁVEL E AMPLIADA NO FUNDO BRANCO -->
+          <div
+            role="button"
+            tabindex="0"
+            onclick="openPhotoZoom('${escapeHtml(moto.id)}', 0)"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPhotoZoom('${escapeHtml(moto.id)}', 0);}"
+            aria-label="Ampliar foto de ${escapeHtml(moto.nome)}"
+            class="relative group/img bg-white h-48 sm:h-52 my-2 flex items-center justify-center overflow-hidden rounded-xl cursor-zoom-in border border-transparent hover:border-gold-200 transition"
+          >
+            ${tag ? renderMotoTag(tag, "absolute top-1.5 right-1.5 z-10") : ""}
             <img
               src="${mainPhoto}"
               alt="${escapeHtml(moto.nome)}"
-              class="max-h-full w-full object-contain transition-transform duration-300 hover:scale-105"
+              referrerpolicy="no-referrer"
+              class="max-h-full w-full object-contain transition-transform duration-300 group-hover/img:scale-105"
               loading="lazy"
               onerror="this.src='https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=600&q=80'"
             >
+            <span class="pointer-events-none absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#111111]/80 text-gold-300 text-[10px] font-bold opacity-90 group-hover/img:opacity-100 transition">
+              <i data-lucide="zoom-in" class="w-3 h-3"></i>
+              <span>${Array.isArray(moto.photos) && moto.photos.length > 1 ? `${moto.photos.length} fotos` : "Ampliar"}</span>
+            </span>
           </div>
 
           <!-- PREÇOS EM DESTAQUE: PRA FATURAR & JÁ FATURADA -->
@@ -862,6 +876,126 @@ function renderCatalog() {
 
 function renderCatalogColorAvailability() {
   return "";
+}
+
+// ============================================================================
+// TÍTULO MENSAL DA TABELA NA HOME (CONFIGURÁVEL PELO ADMIN)
+// ============================================================================
+function renderHomeTabelaTitulo() {
+  const banner = document.getElementById("homeTabelaTituloBanner");
+  const textEl = document.getElementById("homeTabelaTituloText");
+  if (!banner || !textEl) return;
+  const titulo = String(state.config?.tabelaTitulo || "").trim();
+  if (!titulo) {
+    banner.classList.add("hidden");
+    textEl.textContent = "";
+    return;
+  }
+  textEl.textContent = titulo;
+  banner.classList.remove("hidden");
+}
+
+// ============================================================================
+// LIGHTBOX / ZOOM DE FOTOS DA MOTO (LEVE, SEM ESPECIFICAÇÕES)
+// ============================================================================
+function openPhotoZoom(motoId, startIndex = 0) {
+  const moto = state.motos.find(m => m.id === motoId);
+  if (!moto) return;
+  const fallbackPhoto = "https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=1000&q=80";
+  const photos = (Array.isArray(moto.photos) && moto.photos.filter(Boolean).length > 0)
+    ? moto.photos.filter(Boolean)
+    : [fallbackPhoto];
+
+  state.photoZoom = {
+    motoId: moto.id,
+    photos,
+    index: Math.max(0, Math.min(startIndex, photos.length - 1)),
+    zoomed: false
+  };
+
+  const titleEl = document.getElementById("photoZoomTitle");
+  if (titleEl) titleEl.textContent = moto.nome;
+
+  updatePhotoZoomView();
+
+  const modal = document.getElementById("modalFotoZoom");
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+    document.body.classList.add("overflow-hidden");
+  }
+  lucide.createIcons();
+}
+
+function updatePhotoZoomView() {
+  const { photos, index, zoomed } = state.photoZoom;
+  if (!photos || photos.length === 0) return;
+
+  const img = document.getElementById("photoZoomImg");
+  const counter = document.getElementById("photoZoomCounter");
+  const prevBtn = document.getElementById("btnPhotoZoomPrev");
+  const nextBtn = document.getElementById("btnPhotoZoomNext");
+  const thumbs = document.getElementById("photoZoomThumbs");
+  const zoomTxt = document.getElementById("txtPhotoZoomToggle");
+
+  if (img) {
+    img.src = photos[index];
+    img.style.transform = zoomed ? "scale(1.85)" : "scale(1)";
+    img.style.transformOrigin = "center center";
+    img.classList.toggle("cursor-zoom-out", zoomed);
+    img.classList.toggle("cursor-zoom-in", !zoomed);
+    img.classList.toggle("max-h-[68vh]", !zoomed);
+    img.classList.toggle("max-h-none", zoomed);
+  }
+  if (counter) counter.textContent = `${index + 1} / ${photos.length}`;
+  if (zoomTxt) zoomTxt.textContent = zoomed ? "Reduzir" : "Zoom";
+
+  const hasMultiple = photos.length > 1;
+  if (prevBtn) prevBtn.classList.toggle("hidden", !hasMultiple);
+  if (nextBtn) nextBtn.classList.toggle("hidden", !hasMultiple);
+
+  if (thumbs) {
+    thumbs.classList.toggle("hidden", !hasMultiple);
+    if (hasMultiple) {
+      thumbs.innerHTML = photos.map((url, i) => `
+        <button type="button" onclick="setPhotoZoomIndex(${i})"
+          class="w-14 h-12 rounded-lg overflow-hidden border-2 shrink-0 bg-white p-0.5 transition ${i === index ? "border-gold-500 shadow-sm" : "border-neutral-200 opacity-70 hover:opacity-100"}"
+          aria-label="Ver foto ${i + 1}">
+          <img src="${url}" referrerpolicy="no-referrer" alt="Miniatura ${i + 1}" class="w-full h-full object-contain">
+        </button>
+      `).join("");
+    }
+  }
+}
+
+function stepPhotoZoom(delta) {
+  const { photos, index } = state.photoZoom;
+  if (!photos || photos.length <= 1) return;
+  state.photoZoom.index = (index + delta + photos.length) % photos.length;
+  state.photoZoom.zoomed = false;
+  updatePhotoZoomView();
+}
+
+function setPhotoZoomIndex(index) {
+  const { photos } = state.photoZoom;
+  if (!photos || !photos[index]) return;
+  state.photoZoom.index = index;
+  state.photoZoom.zoomed = false;
+  updatePhotoZoomView();
+}
+
+function togglePhotoZoomScale() {
+  state.photoZoom.zoomed = !state.photoZoom.zoomed;
+  updatePhotoZoomView();
+}
+
+function closePhotoZoom() {
+  const modal = document.getElementById("modalFotoZoom");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+  document.body.classList.remove("overflow-hidden");
+  state.photoZoom.zoomed = false;
 }
 
 // ============================================================================
@@ -6290,6 +6424,8 @@ function printAdminReport() {
 function loadAdminConfig() {
   document.getElementById("configWhatsAppInput").value = state.config.whatsappNumber || "5598988888888";
   document.getElementById("configCatalogTitleInput").value = state.config.catalogTitle || "REI DAS MOTOS 0KM";
+  const tabelaTituloEl = document.getElementById("configTabelaTituloInput");
+  if (tabelaTituloEl) tabelaTituloEl.value = state.config.tabelaTitulo || "";
   document.getElementById("configPixKeyInput").value = state.config.pixKey || "";
   document.getElementById("configPixBankInput").value = state.config.pixBank || "";
   document.getElementById("configPixBeneficiaryInput").value = state.config.pixBeneficiary || "";
@@ -6329,6 +6465,8 @@ async function handleSaveConfig(e) {
   e.preventDefault();
   const phone = document.getElementById("configWhatsAppInput").value.trim().replace(/\D/g, "");
   const title = document.getElementById("configCatalogTitleInput").value.trim();
+  const tabelaTituloEl = document.getElementById("configTabelaTituloInput");
+  const tabelaTitulo = tabelaTituloEl ? tabelaTituloEl.value.trim() : "";
   const pixKey = document.getElementById("configPixKeyInput").value.trim();
   const pixBank = document.getElementById("configPixBankInput").value.trim();
   const pixBeneficiary = document.getElementById("configPixBeneficiaryInput").value.trim();
@@ -6350,6 +6488,7 @@ async function handleSaveConfig(e) {
   const adminPinChanged = !!newPass && newPass !== state.adminPin;
   state.config.whatsappNumber = phone || "5598988888888";
   if (title) state.config.catalogTitle = title;
+  state.config.tabelaTitulo = tabelaTitulo;
   state.config.pixKey = pixKey;
   state.config.pixBank = pixBank;
   state.config.pixBeneficiary = pixBeneficiary;
@@ -6361,6 +6500,7 @@ async function handleSaveConfig(e) {
   state.config.supabaseKey = supaKey;
 
   Storage.saveConfig(state.config);
+  renderHomeTabelaTitulo();
   let pixSyncError = null;
   if (pixChanged) {
     try {
@@ -6537,9 +6677,36 @@ document.addEventListener("DOMContentLoaded", () => {
   loadPublicPixConfig();
 
   // Inicializar vitrine e contadores
+  renderHomeTabelaTitulo();
   renderCatalog();
   updateCartBadge();
   setupInputMasks();
+
+  // Lightbox / Zoom de fotos
+  const modalFotoZoom = document.getElementById("modalFotoZoom");
+  if (modalFotoZoom) {
+    modalFotoZoom.addEventListener("click", (e) => {
+      if (e.target.id === "modalFotoZoom") closePhotoZoom();
+    });
+  }
+  const btnClosePhotoZoom = document.getElementById("btnClosePhotoZoom");
+  if (btnClosePhotoZoom) btnClosePhotoZoom.addEventListener("click", closePhotoZoom);
+  const btnPhotoZoomPrev = document.getElementById("btnPhotoZoomPrev");
+  if (btnPhotoZoomPrev) btnPhotoZoomPrev.addEventListener("click", () => stepPhotoZoom(-1));
+  const btnPhotoZoomNext = document.getElementById("btnPhotoZoomNext");
+  if (btnPhotoZoomNext) btnPhotoZoomNext.addEventListener("click", () => stepPhotoZoom(1));
+  const btnPhotoZoomToggle = document.getElementById("btnPhotoZoomToggle");
+  if (btnPhotoZoomToggle) btnPhotoZoomToggle.addEventListener("click", togglePhotoZoomScale);
+  const photoZoomImg = document.getElementById("photoZoomImg");
+  if (photoZoomImg) photoZoomImg.addEventListener("click", togglePhotoZoomScale);
+
+  document.addEventListener("keydown", (e) => {
+    const zoomModal = document.getElementById("modalFotoZoom");
+    if (!zoomModal || zoomModal.classList.contains("hidden")) return;
+    if (e.key === "Escape") closePhotoZoom();
+    if (e.key === "ArrowLeft") stepPhotoZoom(-1);
+    if (e.key === "ArrowRight") stepPhotoZoom(1);
+  });
 
   // Pesquisa
   const searchInput = document.getElementById("searchInput");

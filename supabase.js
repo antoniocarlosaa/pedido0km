@@ -267,6 +267,7 @@ const SupabaseDB = {
       if (data?.config) {
         state.config = { ...state.config, ...data.config };
         Storage.saveConfig(state.config);
+        if (typeof renderHomeTabelaTitulo === "function") renderHomeTabelaTitulo();
       } else {
         await this.saveConfig(state.config);
       }
@@ -280,7 +281,8 @@ const SupabaseDB = {
     const sharedConfig = {
       adminPinHash: config.adminPinHash || await hashAdminPin(config.adminPin || "admin123"),
       whatsappNumber: config.whatsappNumber || "5598988888888",
-      catalogTitle: config.catalogTitle || "REI DAS MOTOS 0KM"
+      catalogTitle: config.catalogTitle || "REI DAS MOTOS 0KM",
+      tabelaTitulo: config.tabelaTitulo || ""
     };
     try {
       const { data, error } = await this.client
