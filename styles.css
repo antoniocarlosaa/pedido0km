@@ -1,6 +1,21 @@
 /* ==========================================================================
-   ESTILOS PERSONALIZADOS - CATÁLOGO DE MOTOS 0 KM B2B
+   ESTILOS PERSONALIZADOS - CATÁLOGO 0 KM PARA LOJISTAS (BRANCO, DOURADO & PRETO)
    ========================================================================== */
+
+:root {
+  --bg-page: #ffffff;
+  --bg-card: #ffffff;
+  --ink: #111111;
+  --ink-muted: #666666;
+  --border-soft: #e6e6e6;
+  --gold-50: #fcf9ef;
+  --gold-100: #f6eed4;
+  --gold-200: #ebd8a0;
+  --gold-400: #d4af37;
+  --gold-500: #c59b27;
+  --gold-600: #a67c14;
+  --gold-700: #85610d;
+}
 
 /* Suavização de fontes e rolagem */
 html {
@@ -8,10 +23,13 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+  background-color: var(--bg-page);
 }
 
 body {
   overflow-x: hidden;
+  background-color: var(--bg-page);
+  color: var(--ink);
 }
 
 /* Custom Scrollbars */
@@ -20,14 +38,14 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #f5f5f5;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #d4d4d4;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #a3a3a3;
 }
 
 .scrollbar-none::-webkit-scrollbar {
@@ -38,11 +56,11 @@ body {
   scrollbar-width: none;
 }
 
-/* Animações */
+/* Animações leves */
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: scale(0.98) translateY(6px);
+    transform: scale(0.985) translateY(6px);
   }
   to {
     opacity: 1;
@@ -50,47 +68,159 @@ body {
   }
 }
 
+@keyframes gentlePulseGold {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(197, 155, 39, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(197, 155, 39, 0.25);
+  }
+}
+
 .animate-fadeIn {
-  animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.needs-selection {
+  animation: gentlePulseGold 0.45s ease 2;
+  border-color: var(--gold-500) !important;
+  border-radius: 0.75rem;
 }
 
 /* Abas Administrativas */
 .admin-tab-btn.active {
-  background-color: rgba(255, 255, 255, 0.22) !important;
+  background-color: rgba(212, 175, 55, 0.25) !important;
   color: #ffffff !important;
+  border: 1px solid rgba(212, 175, 55, 0.55);
 }
 
-/* Miniaturas da Galeria de Fotos */
-.photo-thumb-btn {
-  border: 2px solid transparent;
-  transition: all 0.18s ease;
+/* Card de Moto estilo vitrine limpa (referência) */
+.moto-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.15rem;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
-.photo-thumb-btn.active {
-  border-color: #dc2626 !important;
+
+.moto-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 6px -1px rgba(220, 38, 38, 0.2);
+  border-color: var(--gold-200);
+  box-shadow: 0 12px 26px -12px rgba(17, 17, 17, 0.14), 0 4px 10px -6px rgba(197, 155, 39, 0.16);
 }
 
-/* Botões de Cores */
-.color-badge-btn {
+/* Toggle Tipo de Compra (Pra faturar / Já faturada) */
+.purchase-type-btn {
+  transition: all 0.16s ease;
+  border: 1px solid var(--border-soft);
+  background-color: #ffffff;
+  color: #525252;
+}
+.purchase-type-btn:hover {
+  border-color: var(--gold-400);
+  color: var(--ink);
+}
+.purchase-type-btn.active-faturar {
+  background-color: var(--gold-50);
+  border-color: var(--gold-500);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(197, 155, 39, 0.18);
+}
+.purchase-type-btn.active-faturada {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: #f6eed4;
+  box-shadow: 0 2px 6px rgba(17, 17, 17, 0.18);
+}
+
+/* Botões de Cores (Pills compactas) */
+.color-pill-btn {
   transition: all 0.15s ease;
   cursor: pointer;
+  border: 1px solid #e5e5e5;
+  background-color: #ffffff;
+  color: #262626;
 }
-.color-badge-btn.selected {
-  outline: 2px solid #dc2626;
-  outline-offset: 2px;
+.color-pill-btn:hover:not(:disabled) {
+  border-color: var(--gold-500);
+  background-color: var(--gold-50);
+}
+.color-pill-btn.selected {
+  border-color: var(--ink) !important;
+  background-color: var(--gold-50) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 0 0 1px var(--gold-500);
   font-weight: 700;
-  background-color: #fef2f2 !important;
-  color: #991b1b !important;
+}
+.color-pill-btn:disabled {
+  background-color: #fafafa;
+  color: #a3a3a3;
+  border-color: #eeeeee;
+  cursor: not-allowed;
 }
 
-/* Cards das Motos */
-.moto-card {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+/* Botões de ação estilo pill da referência */
+.btn-pill-primary {
+  background-color: var(--ink);
+  color: #ffffff;
+  border: 1px solid var(--ink);
+  border-radius: 9999px;
+  transition: all 0.16s ease;
 }
-.moto-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.08), 0 4px 8px -4px rgba(15, 23, 42, 0.04);
+.btn-pill-primary:hover:not(:disabled) {
+  background-color: #262626;
+  border-color: var(--gold-500);
+  box-shadow: 0 6px 16px -6px rgba(17, 17, 17, 0.45);
+}
+.btn-pill-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.btn-pill-primary:disabled {
+  background-color: #e5e5e5;
+  border-color: #e5e5e5;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.btn-pill-gold {
+  background-color: #ffffff;
+  color: var(--ink);
+  border: 1.5px solid var(--gold-500);
+  border-radius: 9999px;
+  transition: all 0.16s ease;
+}
+.btn-pill-gold:hover:not(:disabled) {
+  background-color: var(--gold-50);
+  border-color: var(--gold-600);
+}
+.btn-pill-gold:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.btn-pill-gold:disabled {
+  border-color: #e5e5e5;
+  color: #a3a3a3;
+  cursor: not-allowed;
+}
+
+/* Bloco de preços em destaque */
+.price-box-faturar {
+  background-color: var(--gold-50);
+  border: 1px solid var(--gold-200);
+  transition: all 0.16s ease;
+}
+.price-box-faturar.active-price {
+  border-color: var(--gold-600);
+  box-shadow: 0 0 0 1px var(--gold-500);
+}
+
+.price-box-faturada {
+  background-color: var(--ink);
+  border: 1px solid var(--ink);
+  color: #ffffff;
+  transition: all 0.16s ease;
+}
+.price-box-faturada.active-price {
+  border-color: var(--gold-400);
+  box-shadow: 0 0 0 1.5px var(--gold-400);
 }
 
 /* ==========================================================================
@@ -108,7 +238,6 @@ body {
   body:not(.printing-report):not(.printing-values) footer,
   body:not(.printing-report):not(.printing-values) section,
   body:not(.printing-report):not(.printing-values) main,
-  body:not(.printing-report):not(.printing-values) #modalDetalhes,
   body:not(.printing-report):not(.printing-values) #cartDrawer,
   body:not(.printing-report):not(.printing-values) #modalCheckout,
   body:not(.printing-report):not(.printing-values) #modalAdminAuth,
@@ -117,6 +246,7 @@ body {
   body:not(.printing-report):not(.printing-values) #modalAdminOrder,
   body:not(.printing-report):not(.printing-values) #modalAdminEntrega,
   body:not(.printing-report):not(.printing-values) #toastNotification,
+  body:not(.printing-report):not(.printing-values) #btnMobileOpenCart,
   .no-print {
     display: none !important;
   }

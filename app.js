@@ -354,6 +354,7 @@ let state = {
   currentModalMoto: null,
   currentModalPhotoIndex: 0,
   currentModalColor: "",
+  cardSelections: {}, // guarda { tipoCompra, cor } por moto no catálogo
   priceModeDetailed: true, // exibe tanto preço para faturar quanto faturado
   isAdminLoggedIn: false,
   adminPin: "",
@@ -436,12 +437,102 @@ const getAvailabilityBadge = (status) => {
 
 const COLOR_AVAILABILITY_STATUSES = ["Disponível", "Disponível para pedidos", "Sob Reserva", "Esgotado", "Indisponível"];
 const ORDERABLE_COLOR_STATUSES = new Set(["Disponível", "Disponível para pedidos"]);
+const ADVANCE_THRESHOLD = 35000;
+const ADVANCE_RATE = 0.5;
 const MOTO_TAG_STYLES = {
-  "Lançamento": { icon: "sparkles", classes: "bg-sky-600 text-white" },
-  "Muito Procurada": { icon: "flame", classes: "bg-amber-500 text-white" },
-  "Mais Vendida": { icon: "trending-up", classes: "bg-emerald-600 text-white" },
-  "Promoção": { icon: "tag", classes: "bg-red-600 text-white" }
+  "Lançamento": { icon: "sparkles", classes: "bg-[#111111] text-gold-300 border border-gold-500/60" },
+  "Muito Procurada": { icon: "flame", classes: "bg-gold-500 text-[#111111]" },
+  "Mais Vendida": { icon: "trending-up", classes: "bg-[#111111] text-white" },
+  "Promoção": { icon: "tag", classes: "bg-gold-600 text-white" }
 };
+
+function getColorSwatchHex(colorName) {
+  const c = String(colorName || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (c.includes("vermelh")) return "#dc2626";
+  if (c.includes("preto") || c.includes("preta") || c.includes("grafite")) return "#171717";
+  if (c.includes("branc")) return "#ffffff";
+  if (c.includes("prata")) return "#cbd5e1";
+  if (c.includes("cinza")) return "#6b7280";
+  if (c.includes("azul")) return "#2563eb";
+  if (c.includes("dourad") || c.includes("ouro")) return "#c59b27";
+  if (c.includes("bege") || c.includes("areia") || c.includes("champagne")) return "#d6c5a3";
+  if (c.includes("verde")) return "#16a34a";
+  if (c.includes("roxo") || c.includes("roxa")) return "#7c3aed";
+  if (c.includes("amarel")) return "#eab308";
+  if (c.includes("laranj")) return "#ea580c";
+  if (c.includes("marrom")) return "#78350f";
+  return "#a3a3a3";
+}
+
+function getCardAvailableColors(moto) {
+  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
+  return colors.filter(cor => ORDERABLE_COLOR_STATUSES.has(getMotoColorAvailability(moto, cor)));
+}
+
+function getCardSelection(moto) {
+  if (!state.cardSelections[moto.id]) {
+    const availableColors = getCardAvailableColors(moto);
+    state.cardSelections[moto.id] = {
+      tipoCompra: "Pra faturar",
+      cor: availableColors.length === 1 ? availableColors[0] : ""
+    };
+  }
+  const sel = state.cardSelections[moto.id];
+  if (sel.cor && !ORDERABLE_COLOR_STATUSES.has(getMotoColorAvailability(moto, sel.cor))) {
+    sel.cor = "";
+  }
+  return sel;
+}
+
+function getUnitPriceByType(moto, tipoCompra) {
+  return tipoCompra === "Já faturada"
+    ? (Number(moto.precoFaturado) || 0)
+    : (Number(moto.precoParaFaturar) || 0);
+}
+
+function getOrderAdvanceSummary(items) {
+  let totalUnits = 0;
+  let totalValor = 0;
+  let immediateAmount = 0;
+  let immediateCount = 0;
+  let advanceAmount = 0;
+  let advanceCount = 0;
+
+  (items || []).forEach(item => {
+    const qty = Number(item.quantidade) || 0;
+    const unitPrice = Number(item.precoUnitario) || 0;
+    const subtotal = qty * unitPrice;
+    const tipoCompra = item.tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar";
+    totalUnits += qty;
+    totalValor += subtotal;
+
+    if (unitPrice > ADVANCE_THRESHOLD) {
+      if (tipoCompra === "Pra faturar") {
+        immediateAmount += subtotal;
+        immediateCount += qty;
+      } else {
+        advanceAmount += subtotal * ADVANCE_RATE;
+        advanceCount += qty;
+      }
+    }
+  });
+
+  const suggestedNowAmount = immediateAmount + advanceAmount;
+
+  return {
+    totalUnits,
+    totalValor,
+    immediateAmount,
+    immediateCount,
+    advanceAmount,
+    advanceCount,
+    suggestedNowAmount,
+    remainingAmount: Math.max(0, totalValor - suggestedNowAmount),
+    hasImmediateNotice: immediateAmount > 0,
+    hasAdvance50Notice: advanceAmount > 0,
+    hasAdvanceRequired: immediateAmount > 0 || advanceAmount > 0
+  };
+}
 
 function getMotoTag(moto) {
   if (moto.tag && Object.prototype.hasOwnProperty.call(MOTO_TAG_STYLES, moto.tag)) return moto.tag;
@@ -451,8 +542,8 @@ function getMotoTag(moto) {
 function renderMotoTag(tag, positionClasses = "") {
   const style = MOTO_TAG_STYLES[tag];
   if (!style) return "";
-  return `<span class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wide shadow-sm ${style.classes} ${positionClasses}">
-    <i data-lucide="${style.icon}" class="h-3 w-3"></i>${escapeHtml(tag)}
+  return `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${style.classes} ${positionClasses}">
+    <i data-lucide="${style.icon}" class="h-2.5 w-2.5"></i>${escapeHtml(tag)}
   </span>`;
 }
 
@@ -472,52 +563,79 @@ function getMotoColorAvailability(moto, color) {
 
 function hasAvailableMotoColor(moto) {
   if (moto.disponibilidade === "Sob Reserva") return false;
-  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
-  return colors.some(color => ORDERABLE_COLOR_STATUSES.has(getMotoColorAvailability(moto, color)));
+  return getCardAvailableColors(moto).length > 0;
 }
 
-function renderCatalogColorAvailability(moto) {
-  const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
-  const statusStyles = {
-    "Disponível": "bg-emerald-50 text-emerald-700 border-emerald-200",
-    "Disponível para pedidos": "bg-blue-50 text-blue-700 border-blue-200",
-    "Sob Reserva": "bg-amber-50 text-amber-800 border-amber-200",
-    "Esgotado": "bg-slate-100 text-slate-500 border-slate-200",
-    "Indisponível": "bg-slate-100 text-slate-500 border-slate-200"
-  };
-  return `<div class="mt-3">
-    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">Cores e disponibilidade</span>
-    <div class="flex flex-wrap gap-1.5">${colors.map(color => {
-      const status = getMotoColorAvailability(moto, color);
-      return `<span class="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-bold ${statusStyles[status]}" title="${escapeHtml(status)}">
-        <span>${escapeHtml(color)}</span><span>· ${escapeHtml(status)}</span>
-      </span>`;
-    }).join("")}</div>
-  </div>`;
+function setCardPurchaseType(motoId, tipoCompra) {
+  const moto = state.motos.find(m => m.id === motoId);
+  if (!moto) return;
+  const sel = getCardSelection(moto);
+  sel.tipoCompra = tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar";
+  renderCatalog();
+}
+
+function setCardColor(motoId, color) {
+  const moto = state.motos.find(m => m.id === motoId);
+  if (!moto) return;
+  if (!ORDERABLE_COLOR_STATUSES.has(getMotoColorAvailability(moto, color))) return;
+  const sel = getCardSelection(moto);
+  sel.cor = color;
+  renderCatalog();
+}
+
+function handleCardOrderAction(motoId, openCartAfter = false) {
+  const moto = state.motos.find(m => m.id === motoId);
+  if (!moto) return;
+  if (!hasAvailableMotoColor(moto)) {
+    showToast("Não há cores disponíveis para este modelo.");
+    return;
+  }
+
+  const sel = getCardSelection(moto);
+  if (!sel.cor) {
+    const colorBox = document.getElementById(`cardColors-${motoId}`);
+    const hintEl = document.getElementById(`cardHint-${motoId}`);
+    if (colorBox) {
+      colorBox.classList.remove("needs-selection");
+      void colorBox.offsetWidth;
+      colorBox.classList.add("needs-selection");
+    }
+    if (hintEl) {
+      hintEl.textContent = "Escolha uma cor disponível acima para continuar.";
+      hintEl.className = "text-[11px] font-bold text-gold-700 mt-1";
+    }
+    showToast("Escolha a cor desejada antes de pedir.");
+    return;
+  }
+
+  const added = addToCart(moto, 1, sel.cor, sel.tipoCompra);
+  if (added && openCartAfter) {
+    openCart();
+  }
 }
 
 // ============================================================================
-// RENDERIZAÇÃO DA VITRINE DE MOTOS (CARDS EM GRADE)
+// RENDERIZAÇÃO DA VITRINE DE MOTOS (ESTILO LIMPO DA REFERÊNCIA)
 // ============================================================================
 function renderCatalog() {
   const container = document.getElementById("motosGrid");
   const emptyState = document.getElementById("emptyCatalogState");
   const countText = document.getElementById("filteredCountText");
+  if (!container || !emptyState || !countText) return;
 
   // Filtragem
   let list = state.motos.filter(moto => {
-    // Disponibilidade
     if (state.filters.disponibilidade !== "todos") {
       const slug = String(moto.disponibilidade || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "_");
       if (slug !== state.filters.disponibilidade) return false;
     }
-    // Busca por termo
     if (state.filters.search) {
       const q = state.filters.search.toLowerCase();
-      const matchName = moto.nome.toLowerCase().includes(q);
-      const matchBrand = moto.marca.toLowerCase().includes(q);
-      const matchCc = moto.cilindrada.toLowerCase().includes(q);
-      if (!matchName && !matchBrand && !matchCc) return false;
+      const matchName = (moto.nome || "").toLowerCase().includes(q);
+      const matchBrand = (moto.marca || "").toLowerCase().includes(q);
+      const matchCat = (moto.categoria || "").toLowerCase().includes(q);
+      const matchCc = (moto.cilindrada || "").toLowerCase().includes(q);
+      if (!matchName && !matchBrand && !matchCat && !matchCc) return false;
     }
     return true;
   });
@@ -546,8 +664,7 @@ function renderCatalog() {
     return 0;
   });
 
-  // Atualizar contadores
-  countText.textContent = `${list.length} modelo${list.length !== 1 ? 's' : ''} encontrado${list.length !== 1 ? 's' : ''}`;
+  countText.textContent = `${list.length} modelo${list.length !== 1 ? "s" : ""}`;
 
   if (list.length === 0) {
     container.innerHTML = "";
@@ -557,98 +674,194 @@ function renderCatalog() {
 
   emptyState.classList.add("hidden");
 
-  // Renderizar Cards
   container.innerHTML = list.map(moto => {
     const mainPhoto = (moto.photos && moto.photos.length > 0) ? moto.photos[0] : "https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=600&q=80";
-    const totalPhotos = moto.photos ? moto.photos.length : 1;
+    const colors = Array.isArray(moto.cores) && moto.cores.length ? moto.cores : ["Padrão"];
+    const canOrder = hasAvailableMotoColor(moto);
+    const sel = getCardSelection(moto);
+    const activePrice = getUnitPriceByType(moto, sel.tipoCompra);
+    const requiresAdvance = activePrice > ADVANCE_THRESHOLD;
+    const anyPriceOver30k = (Number(moto.precoParaFaturar) > ADVANCE_THRESHOLD) || (Number(moto.precoFaturado) > ADVANCE_THRESHOLD);
+    const tag = getMotoTag(moto);
 
-    // Duas partes de preço: Preço para faturar e Preço faturado
-    const priceDisplayHtml = `
-      <div class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
-        <div class="rounded-xl border border-blue-200 bg-blue-50 p-2.5">
-          <span class="text-[10px] font-bold uppercase tracking-wide text-blue-800 block">Preço para faturar</span>
-          <span class="font-mono text-sm sm:text-base font-extrabold text-blue-950 block mt-1">${formatMoney(moto.precoParaFaturar)}</span>
-        </div>
-        <div class="rounded-xl border border-red-200 bg-red-50 p-2.5">
-          <span class="text-[10px] font-bold uppercase tracking-wide text-red-800 block">Preço faturado</span>
-          <span class="font-mono text-sm sm:text-base font-extrabold text-red-950 block mt-1">${formatMoney(moto.precoFaturado)}</span>
-        </div>
-      </div>
-    `;
+    const statusDotColor = ["Pronta Entrega", "Disponível para pedidos"].includes(moto.disponibilidade)
+      ? "bg-emerald-500"
+      : ["Poucas Unidades", "Sob Encomenda", "Sob Reserva"].includes(moto.disponibilidade)
+        ? "bg-gold-500"
+        : "bg-neutral-400";
+
+    const colorsHtml = colors.map(cor => {
+      const status = getMotoColorAvailability(moto, cor);
+      const available = ORDERABLE_COLOR_STATUSES.has(status);
+      const isSelected = sel.cor === cor;
+      const hex = getColorSwatchHex(cor);
+      const isLightSwatch = hex.toLowerCase() === "#ffffff" || hex.toLowerCase() === "#cbd5e1" || hex.toLowerCase() === "#d6c5a3";
+      const safeMotoId = escapeHtml(moto.id);
+      const safeColor = escapeHtml(cor);
+      const subtitle = status === "Disponível para pedidos" ? " (ped.)" : (!available ? ` (${status.toLowerCase()})` : "");
+
+      return `<button
+        type="button"
+        ${available ? "" : "disabled"}
+        data-card-color-moto="${safeMotoId}"
+        data-card-color="${safeColor}"
+        aria-pressed="${isSelected}"
+        title="${safeColor} · ${escapeHtml(status)}"
+        class="color-pill-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium ${isSelected ? "selected" : ""} ${!available ? "line-through" : ""}"
+      >
+        <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isLightSwatch ? "border border-neutral-300" : ""}" style="background-color:${hex}"></span>
+        <span class="truncate max-w-[120px]">${safeColor}${escapeHtml(subtitle)}</span>
+      </button>`;
+    }).join("");
 
     return `
-      <div class="moto-card bg-white rounded-2xl border border-slate-200/90 overflow-hidden flex flex-col group relative">
-        
-        ${renderMotoTag(getMotoTag(moto), "absolute top-3 left-3 z-10")}
-
-        <!-- CONTADOR DE FOTOS -->
-        <div class="absolute top-3 right-3 z-10 bg-slate-900/70 backdrop-blur-md text-white text-[10px] font-semibold px-2 py-0.5 rounded flex items-center gap-1">
-          <i data-lucide="camera" class="w-3 h-3"></i>
-          <span>${totalPhotos} fotos</span>
-        </div>
-
-        <!-- FOTO PRINCIPAL COM EFEITO ZOOM -->
-        <div class="relative bg-slate-50 aspect-[4/3] overflow-hidden flex items-center justify-center p-4 cursor-pointer" onclick="openMotoDetails('${moto.id}')">
-          <img 
-            src="${mainPhoto}" 
-            alt="${moto.nome}" 
-            class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-            loading="lazy"
-            onerror="this.src='https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=600&q=80'"
-          >
-        </div>
-
-        <!-- CONTEÚDO DO CARD -->
-        <div class="p-4 flex flex-col flex-1 justify-between">
-          <div>
-            <!-- Marca -->
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${moto.marca}</span>
-            </div>
-
-            <!-- Nome do Modelo -->
-            <h3 class="text-base font-bold text-slate-950 group-hover:text-red-600 transition-colors line-clamp-1 cursor-pointer" onclick="openMotoDetails('${moto.id}')">
-              ${moto.nome}
+      <article class="moto-card p-4 flex flex-col justify-between">
+        <div>
+          <!-- CABEÇALHO DO CARD (ESTILO DA REFERÊNCIA: TÍTULO COMPLETO + SUBTÍTULO) -->
+          <div class="mb-1">
+            <h3 class="font-display font-extrabold text-[15px] sm:text-base text-[#111111] uppercase tracking-tight leading-snug line-clamp-1" title="${escapeHtml(moto.nome)}">
+              ${escapeHtml(moto.nome)}
             </h3>
-
-            <!-- Detalhes Rápidos: Ano, Cilindrada -->
-            <div class="flex items-center gap-2 text-xs text-slate-500 mt-1">
-              <span>${moto.ano}</span>
-              <span>•</span>
-              <span class="font-semibold text-slate-700">${moto.cilindrada}</span>
-            </div>
-
-            <!-- Status de Disponibilidade -->
-            <div class="mt-2.5">
-              ${getAvailabilityBadge(moto.disponibilidade)}
-            </div>
-
-            ${renderCatalogColorAvailability(moto)}
-
-            <!-- Bloco de Preços -->
-            ${priceDisplayHtml}
+            <p class="text-[11px] text-neutral-500 flex items-center gap-1.5 mt-0.5 flex-nowrap overflow-hidden">
+              <span class="truncate">${escapeHtml(moto.categoria || moto.marca || "0 KM")}</span>
+              <span class="text-neutral-300 shrink-0">•</span>
+              <span class="inline-flex items-center gap-1 font-medium text-neutral-600 whitespace-nowrap shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full ${statusDotColor}"></span>
+                ${escapeHtml(moto.disponibilidade)}
+              </span>
+            </p>
           </div>
 
-          <!-- BOTÕES DE AÇÃO -->
-          <div class="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-slate-100">
-            <button onclick="openMotoDetails('${moto.id}')" class="w-full py-2 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
-              <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-              <span>Ver Detalhes</span>
+          <!-- IMAGEM CENTRALIZADA NO FUNDO BRANCO -->
+          <div class="relative bg-white h-36 sm:h-40 my-2 flex items-center justify-center overflow-hidden">
+            ${tag ? renderMotoTag(tag, "absolute top-0 right-0 z-10") : ""}
+            <img
+              src="${mainPhoto}"
+              alt="${escapeHtml(moto.nome)}"
+              class="max-h-full w-full object-contain transition-transform duration-300 hover:scale-105"
+              loading="lazy"
+              onerror="this.src='https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=600&q=80'"
+            >
+          </div>
+
+          <!-- PREÇOS EM DESTAQUE: PRA FATURAR & JÁ FATURADA -->
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            <button
+              type="button"
+              data-card-type-moto="${escapeHtml(moto.id)}"
+              data-card-type="Pra faturar"
+              class="price-box-faturar text-left rounded-xl px-2.5 py-2 cursor-pointer ${sel.tipoCompra === "Pra faturar" ? "active-price" : "opacity-80 hover:opacity-100"}"
+            >
+              <span class="block text-[10px] font-extrabold uppercase tracking-wide text-gold-800">Pra faturar</span>
+              <span class="block font-display text-[14px] sm:text-[15px] font-extrabold text-[#111111] mt-0.5 leading-tight">${formatMoney(moto.precoParaFaturar)}</span>
             </button>
-            <button onclick="quickAddToCart('${moto.id}')" ${hasAvailableMotoColor(moto) ? "" : "disabled"} class="w-full py-2 px-2.5 ${hasAvailableMotoColor(moto) ? "bg-red-600 hover:bg-red-700 active:scale-95" : "bg-slate-300 cursor-not-allowed"} text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
-              <i data-lucide="${hasAvailableMotoColor(moto) ? "palette" : "ban"}" class="w-3.5 h-3.5"></i>
-              <span>${hasAvailableMotoColor(moto) ? "Escolher cor" : "Indisponível"}</span>
+
+            <button
+              type="button"
+              data-card-type-moto="${escapeHtml(moto.id)}"
+              data-card-type="Já faturada"
+              class="price-box-faturada text-left rounded-xl px-2.5 py-2 cursor-pointer ${sel.tipoCompra === "Já faturada" ? "active-price" : "opacity-85 hover:opacity-100"}"
+            >
+              <span class="block text-[10px] font-extrabold uppercase tracking-wide text-gold-300">Já faturada</span>
+              <span class="block font-display text-[14px] sm:text-[15px] font-extrabold text-white mt-0.5 leading-tight">${formatMoney(moto.precoFaturado)}</span>
             </button>
           </div>
 
+          <!-- AVISO ORIENTATIVO: ACIMA DE R$ 35 MIL -->
+          ${anyPriceOver30k ? `
+            <div class="mt-2 px-2.5 py-1.5 rounded-xl border text-[10.5px] leading-snug flex items-start gap-1.5 ${requiresAdvance ? "bg-[#111111] border-gold-500 text-gold-200 font-semibold" : "bg-gold-50 border-gold-200 text-gold-800"}">
+              <i data-lucide="info" class="w-3.5 h-3.5 shrink-0 mt-0.5 ${requiresAdvance ? "text-gold-400" : "text-gold-600"}"></i>
+              <span>${requiresAdvance
+                ? (sel.tipoCompra === "Pra faturar"
+                  ? `Aviso: acima de 35 mil pra faturar, <strong class="text-white">pagamento imediato</strong>`
+                  : `Aviso: p/ pagar na entrega, adiantar <strong class="text-white">50% (${formatMoney(activePrice * ADVANCE_RATE)})</strong>`)
+                : `Aviso: acima de 35 mil (imediato pra faturar ou 50% já faturada na entrega)`
+              }</span>
+            </div>
+          ` : ""}
+
+          <!-- ESCOLHA DO TIPO DE COMPRA -->
+          <div class="mt-3">
+            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Tipo de compra</span>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                data-card-type-moto="${escapeHtml(moto.id)}"
+                data-card-type="Pra faturar"
+                class="purchase-type-btn rounded-full py-1.5 px-2 text-[11px] font-bold text-center ${sel.tipoCompra === "Pra faturar" ? "active-faturar" : ""}"
+              >
+                Pra faturar no nome
+              </button>
+              <button
+                type="button"
+                data-card-type-moto="${escapeHtml(moto.id)}"
+                data-card-type="Já faturada"
+                class="purchase-type-btn rounded-full py-1.5 px-2 text-[11px] font-bold text-center ${sel.tipoCompra === "Já faturada" ? "active-faturada" : ""}"
+              >
+                Já faturada
+              </button>
+            </div>
+          </div>
+
+          <!-- CORES DISPONÍVEIS -->
+          <div class="mt-3">
+            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Cores disponíveis</span>
+            <div id="cardColors-${escapeHtml(moto.id)}" class="flex flex-wrap gap-1.5 p-0.5 border border-transparent transition">
+              ${colorsHtml}
+            </div>
+            <p id="cardHint-${escapeHtml(moto.id)}" class="text-[11px] mt-1 ${sel.cor ? "text-neutral-500" : "text-neutral-400"}" aria-live="polite">
+              ${!canOrder
+                ? "Indisponível no momento."
+                : sel.cor
+                  ? `Cor: <strong class="text-[#111111]">${escapeHtml(sel.cor)}</strong>`
+                  : "Selecione uma cor"}
+            </p>
+          </div>
         </div>
 
-      </div>
+        <!-- BOTÕES DE AÇÃO EM PILL (ESTILO EXATO DA REFERÊNCIA) -->
+        <div class="mt-3.5 space-y-2">
+          <button
+            type="button"
+            onclick="handleCardOrderAction('${escapeHtml(moto.id)}', true)"
+            ${canOrder ? "" : "disabled"}
+            class="w-full py-2.5 px-4 btn-pill-primary text-xs sm:text-[13px] font-bold flex items-center justify-center gap-1.5"
+          >
+            <i data-lucide="${canOrder ? "shopping-bag" : "ban"}" class="w-3.5 h-3.5 ${canOrder ? "text-gold-400" : ""}"></i>
+            <span>${canOrder ? "Fazer pedido" : "Indisponível"}</span>
+          </button>
+
+          <button
+            type="button"
+            onclick="handleCardOrderAction('${escapeHtml(moto.id)}', false)"
+            ${canOrder ? "" : "disabled"}
+            class="w-full py-2 px-4 btn-pill-gold text-xs font-bold flex items-center justify-center gap-1.5"
+          >
+            <i data-lucide="plus" class="w-3.5 h-3.5 text-gold-600"></i>
+            <span>Acrescentar veículo</span>
+          </button>
+        </div>
+      </article>
     `;
   }).join("");
 
-  // Re-inicializa os ícones Lucide
+  container.querySelectorAll("[data-card-type-moto]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setCardPurchaseType(btn.dataset.cardTypeMoto, btn.dataset.cardType);
+    });
+  });
+
+  container.querySelectorAll("[data-card-color-moto]:not(:disabled)").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setCardColor(btn.dataset.cardColorMoto, btn.dataset.cardColor);
+    });
+  });
+
   lucide.createIcons();
+}
+
+function renderCatalogColorAvailability() {
+  return "";
 }
 
 // ============================================================================
@@ -864,32 +1077,45 @@ function closeCart() {
   document.body.classList.remove("overflow-hidden");
 }
 
-function addToCart(moto, quantidade = 1, cor = "") {
-  if (!moto) return;
+function addToCart(moto, quantidade = 1, cor = "", tipoCompra = "Pra faturar") {
+  if (!moto) return false;
   if (!cor) {
     showToast("Selecione a cor desejada antes de adicionar ao pedido.");
     return false;
   }
   const chosenColor = cor;
+  const normalizedTipo = tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar";
   const colorStatus = getMotoColorAvailability(moto, chosenColor);
   if (!ORDERABLE_COLOR_STATUSES.has(colorStatus)) {
     showToast(`A cor ${chosenColor} está ${colorStatus.toLowerCase()} e não pode ser adicionada ao pedido.`);
     return false;
   }
 
-  const existingIndex = state.cart.findIndex(item => item.id === moto.id && item.cor === chosenColor);
+  const precoParaFaturar = Number(moto.precoParaFaturar) || 0;
+  const precoFaturado = Number(moto.precoFaturado) || 0;
+  const precoUnitario = normalizedTipo === "Já faturada" ? precoFaturado : precoParaFaturar;
+
+  const existingIndex = state.cart.findIndex(
+    item => item.id === moto.id
+      && item.cor === chosenColor
+      && (item.tipoCompra || "Pra faturar") === normalizedTipo
+  );
 
   if (existingIndex > -1) {
     state.cart[existingIndex].quantidade += quantidade;
+    state.cart[existingIndex].precoParaFaturar = precoParaFaturar;
+    state.cart[existingIndex].precoFaturado = precoFaturado;
+    state.cart[existingIndex].precoUnitario = precoUnitario;
   } else {
     state.cart.push({
       id: moto.id,
       nome: moto.nome,
       marca: moto.marca,
       ano: moto.ano,
-      precoUnitario: moto.precoFaturado,
-      precoParaFaturar: moto.precoParaFaturar,
-      precoFaturado: moto.precoFaturado,
+      tipoCompra: normalizedTipo,
+      precoUnitario: precoUnitario,
+      precoParaFaturar: precoParaFaturar,
+      precoFaturado: precoFaturado,
       quantidade: quantidade,
       cor: chosenColor,
       foto: (moto.photos && moto.photos.length > 0) ? moto.photos[0] : ""
@@ -898,18 +1124,28 @@ function addToCart(moto, quantidade = 1, cor = "") {
 
   Storage.saveCart(state.cart);
   updateCartBadge();
-  showToast(`${quantidade}x ${moto.nome} adicionada(s) ao seu pedido!`);
+  showToast(`${quantidade}x ${moto.nome} (${normalizedTipo}) no pedido!`);
   return true;
 }
 
+function setCartItemPurchaseType(index, tipoCompra) {
+  const item = state.cart[index];
+  if (!item) return;
+  const normalizedTipo = tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar";
+  const moto = state.motos.find(m => m.id === item.id);
+  const precoParaFaturar = Number(moto?.precoParaFaturar ?? item.precoParaFaturar ?? item.precoUnitario) || 0;
+  const precoFaturado = Number(moto?.precoFaturado ?? item.precoFaturado ?? item.precoUnitario) || 0;
+  item.tipoCompra = normalizedTipo;
+  item.precoParaFaturar = precoParaFaturar;
+  item.precoFaturado = precoFaturado;
+  item.precoUnitario = normalizedTipo === "Já faturada" ? precoFaturado : precoParaFaturar;
+
+  Storage.saveCart(state.cart);
+  updateCheckoutPricing();
+}
+
 function quickAddToCart(motoId) {
-  const moto = state.motos.find(m => m.id === motoId);
-  if (!moto) return;
-  if (!hasAvailableMotoColor(moto)) {
-    showToast("Não há cores disponíveis para este modelo.");
-    return;
-  }
-  openMotoDetails(motoId);
+  handleCardOrderAction(motoId, true);
 }
 
 function changeCartQty(index, delta) {
@@ -921,7 +1157,7 @@ function changeCartQty(index, delta) {
   }
 
   Storage.saveCart(state.cart);
-  renderCartItems();
+  updateCheckoutPricing();
   updateCartBadge();
 }
 
@@ -934,24 +1170,24 @@ function setCartQty(index, value) {
   }
   state.cart[index].quantidade = quantity;
   Storage.saveCart(state.cart);
-  renderCartItems();
+  updateCheckoutPricing();
   updateCartBadge();
 }
 
 function removeFromCart(index) {
   state.cart.splice(index, 1);
   Storage.saveCart(state.cart);
-  renderCartItems();
+  updateCheckoutPricing();
   updateCartBadge();
-  showToast("Item removido do pedido.");
+  showToast("Veículo removido do pedido.");
 }
 
 function clearCart() {
   if (state.cart.length === 0) return;
-  if (confirm("Deseja realmente esvaziar todos os itens do seu pedido?")) {
+  if (confirm("Deseja realmente esvaziar todos os veículos do seu pedido?")) {
     state.cart = [];
     Storage.saveCart(state.cart);
-    renderCartItems();
+    updateCheckoutPricing();
     updateCartBadge();
     showToast("Pedido esvaziado.");
   }
@@ -961,6 +1197,7 @@ function renderCartItems() {
   const container = document.getElementById("cartItemsContainer");
   const emptyState = document.getElementById("cartEmptyState");
   const footer = document.getElementById("cartFooter");
+  if (!container || !emptyState || !footer) return;
 
   if (state.cart.length === 0) {
     container.innerHTML = "";
@@ -974,61 +1211,106 @@ function renderCartItems() {
   emptyState.classList.add("hidden");
   footer.classList.remove("hidden");
 
-  let totalGeral = 0;
-  let totalMotos = 0;
+  const summary = getOrderAdvanceSummary(state.cart);
 
   container.innerHTML = state.cart.map((item, index) => {
     const subtotal = item.precoUnitario * item.quantidade;
-    totalGeral += subtotal;
-    totalMotos += item.quantidade;
+    const tipoCompra = item.tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar";
+    const isOver30k = Number(item.precoUnitario) > ADVANCE_THRESHOLD;
+    const itemAdvance = isOver30k ? subtotal * ADVANCE_RATE : 0;
 
     return `
-      <div class="p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl flex gap-3 items-center">
-        <!-- Foto miniatura -->
-        <div class="w-16 h-16 bg-white rounded-xl border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
-          <img src="${item.foto}" alt="${item.nome}" class="w-full h-full object-contain">
+      <div class="p-3.5 bg-white border ${isOver30k ? "border-gold-400" : "border-neutral-200"} rounded-2xl space-y-2.5">
+        <div class="flex gap-3 items-start">
+          <div class="w-16 h-14 bg-white rounded-xl border border-neutral-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <img src="${item.foto}" alt="${escapeHtml(item.nome)}" class="w-full h-full object-contain">
+          </div>
+
+          <div class="flex-1 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h4 class="text-xs font-extrabold text-[#111111] uppercase truncate">${escapeHtml(item.nome)}</h4>
+                <div class="text-[11px] text-neutral-500 mt-0.5 flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full border border-neutral-300 inline-block" style="background-color:${getColorSwatchHex(item.cor)}"></span>
+                  <span>Cor: <strong class="text-[#111111]">${escapeHtml(item.cor)}</strong></span>
+                </div>
+              </div>
+              <button onclick="removeFromCart(${index})" class="text-neutral-400 hover:text-black transition p-1" aria-label="Remover veículo">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <!-- Seletor rápido de tipo de compra no carrinho -->
+            <div class="grid grid-cols-2 gap-1.5 mt-2">
+              <button type="button" onclick="setCartItemPurchaseType(${index}, 'Pra faturar')"
+                class="purchase-type-btn rounded-full py-1 px-2 text-[10px] font-bold ${tipoCompra === "Pra faturar" ? "active-faturar" : ""}">
+                Pra faturar
+              </button>
+              <button type="button" onclick="setCartItemPurchaseType(${index}, 'Já faturada')"
+                class="purchase-type-btn rounded-full py-1 px-2 text-[10px] font-bold ${tipoCompra === "Já faturada" ? "active-faturada" : ""}">
+                Já faturada
+              </button>
+            </div>
+          </div>
         </div>
 
-        <!-- Dados do modelo -->
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center justify-between">
-            <h4 class="text-xs font-bold text-slate-900 truncate">${item.nome}</h4>
-            <button onclick="removeFromCart(${index})" class="text-slate-400 hover:text-red-600 transition p-1">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+        <div class="flex items-center justify-between pt-2 border-t border-neutral-100">
+          <div class="flex items-center border border-neutral-300 rounded-full bg-white overflow-hidden">
+            <button onclick="changeCartQty(${index}, -1)" class="px-2.5 py-1 text-neutral-700 hover:bg-neutral-100">
+              <i data-lucide="minus" class="w-3 h-3"></i>
+            </button>
+            <input type="number" min="1" step="1" value="${item.quantidade}" aria-label="Quantidade de ${escapeHtml(item.nome)}" onchange="setCartQty(${index}, this.value)" class="w-10 py-1 text-center text-xs font-bold text-[#111111] focus:outline-none">
+            <button onclick="changeCartQty(${index}, 1)" class="px-2.5 py-1 text-neutral-700 hover:bg-neutral-100">
+              <i data-lucide="plus" class="w-3 h-3"></i>
             </button>
           </div>
 
-          <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
-            <span>Cor: <strong>${item.cor}</strong></span>
-            <span>•</span>
-            <span>Ano: ${item.ano}</span>
-          </div>
-
-          <div class="flex items-center justify-between mt-2 pt-2 border-t border-slate-200/60">
-            <!-- Stepper de Quantidade -->
-            <div class="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
-              <button onclick="changeCartQty(${index}, -1)" class="px-2 py-1 text-slate-600 hover:bg-slate-100">
-                <i data-lucide="minus" class="w-3 h-3"></i>
-              </button>
-              <input type="number" min="1" step="1" value="${item.quantidade}" aria-label="Quantidade de ${item.nome}" onchange="setCartQty(${index}, this.value)" class="w-12 py-1 text-center text-xs font-bold text-slate-800 border-x border-slate-200 focus:outline-none focus:bg-red-50">
-              <button onclick="changeCartQty(${index}, 1)" class="px-2 py-1 text-slate-600 hover:bg-slate-100">
-                <i data-lucide="plus" class="w-3 h-3"></i>
-              </button>
-            </div>
-
-            <!-- Subtotal -->
-            <div class="text-right">
-              <span class="text-[10px] text-slate-400 block">Unit: ${formatMoney(item.precoUnitario)}</span>
-              <span class="text-xs font-bold text-red-600 font-display">${formatMoney(subtotal)}</span>
-            </div>
+          <div class="text-right">
+            <span class="text-[10px] text-neutral-500 block">Unit: ${formatMoney(item.precoUnitario)}</span>
+            <span class="text-xs font-extrabold text-[#111111] font-display">${formatMoney(subtotal)}</span>
           </div>
         </div>
+
+        ${isOver30k ? `
+          <div class="px-2.5 py-1.5 rounded-xl bg-gold-50 border border-gold-300 text-[10.5px] text-[#111111] flex items-center justify-between gap-2">
+            <span class="font-bold text-gold-800 flex items-center gap-1">
+              <i data-lucide="info" class="w-3 h-3 shrink-0"></i>
+              ${tipoCompra === "Pra faturar"
+                ? "Aviso: pagamento imediato (&gt; 35 mil)"
+                : "Aviso: 50% se pagar na entrega"}
+            </span>
+            <span class="font-mono font-extrabold shrink-0">${formatMoney(tipoCompra === "Pra faturar" ? subtotal : itemAdvance)}</span>
+          </div>
+        ` : ""}
       </div>
     `;
   }).join("");
 
-  document.getElementById("cartTotalUnits").textContent = `${totalMotos} unidade${totalMotos !== 1 ? 's' : ''}`;
-  document.getElementById("cartTotalPrice").textContent = formatMoney(totalGeral);
+  document.getElementById("cartTotalUnits").textContent = `${summary.totalUnits} unidade${summary.totalUnits !== 1 ? "s" : ""}`;
+  document.getElementById("cartTotalPrice").textContent = formatMoney(summary.totalValor);
+
+  const advanceBox = document.getElementById("cartAdvanceBox");
+  const immRow = document.getElementById("cartImmediateRow");
+  const immAmt = document.getElementById("cartImmediateAmount");
+  const adv50Row = document.getElementById("cartAdvance50Row");
+  const advanceAmt = document.getElementById("cartAdvanceAmount");
+  const remRow = document.getElementById("cartRemainingRow");
+  const remainingAmt = document.getElementById("cartRemainingAmount");
+  if (advanceBox && advanceAmt && remainingAmt) {
+    advanceBox.classList.toggle("hidden", !summary.hasAdvanceRequired);
+    if (immRow && immAmt) {
+      immRow.classList.toggle("hidden", !summary.hasImmediateNotice);
+      immAmt.textContent = formatMoney(summary.immediateAmount);
+    }
+    if (adv50Row) {
+      adv50Row.classList.toggle("hidden", !summary.hasAdvance50Notice);
+    }
+    advanceAmt.textContent = formatMoney(summary.advanceAmount);
+    if (remRow) {
+      remRow.classList.toggle("hidden", !(summary.hasAdvanceRequired && summary.remainingAmount > 0));
+    }
+    remainingAmt.textContent = formatMoney(summary.remainingAmount);
+  }
 
   lucide.createIcons();
 }
@@ -1036,39 +1318,80 @@ function renderCartItems() {
 // ============================================================================
 // CHECKOUT E FINALIZAÇÃO DO PEDIDO (IDENTIFICAÇÃO DO LOJISTA)
 // ============================================================================
+function getCartBillingSummary(items) {
+  const types = new Set((items || []).map(it => it.tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar"));
+  if (types.size === 0) return { selectValue: "Pra faturar", label: "Pra faturar", priceLabel: "Preço para faturar" };
+  if (types.size === 1) {
+    const only = Array.from(types)[0];
+    return only === "Já faturada"
+      ? { selectValue: "Depois de faturado", label: "Já faturada", priceLabel: "Preço já faturado" }
+      : { selectValue: "Pra faturar", label: "Pra faturar no nome", priceLabel: "Preço para faturar" };
+  }
+  return { selectValue: "Pra faturar", label: "Misto (por veículo)", priceLabel: "Definido em cada veículo" };
+}
+
 function updateCheckoutPricing() {
-  const pagamento = document.getElementById("lojaPagMomento").value;
+  const pagamentoEl = document.getElementById("lojaPagMomento");
   const faturamentoSelect = document.getElementById("lojaPagFaturamento");
-  const faturamento = faturamentoSelect.value;
   const priceRule = document.getElementById("checkoutPriceRule");
+  if (!pagamentoEl || !faturamentoSelect) return;
+
+  const pagamento = pagamentoEl.value;
 
   state.cart = state.cart.map(item => {
     const moto = state.motos.find(candidate => candidate.id === item.id);
     const precoParaFaturar = Number(moto?.precoParaFaturar ?? item.precoParaFaturar ?? item.precoUnitario) || 0;
     const precoFaturado = Number(moto?.precoFaturado ?? item.precoFaturado ?? item.precoUnitario) || 0;
-    const precoUnitario = pagamento === "Na entrega" || faturamento !== "Pra faturar"
-      ? precoFaturado
-      : precoParaFaturar;
-
-    return { ...item, precoParaFaturar, precoFaturado, precoUnitario };
+    const tipoCompra = item.tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar";
+    const precoUnitario = tipoCompra === "Já faturada" ? precoFaturado : precoParaFaturar;
+    return { ...item, tipoCompra, precoParaFaturar, precoFaturado, precoUnitario };
   });
+
+  const billingSummary = getCartBillingSummary(state.cart);
+  faturamentoSelect.value = billingSummary.selectValue;
 
   Storage.saveCart(state.cart);
   renderCartItems();
 
-  const totalUnits = state.cart.reduce((sum, item) => sum + item.quantidade, 0);
-  const totalValor = state.cart.reduce((sum, item) => sum + (item.precoUnitario * item.quantidade), 0);
-  document.getElementById("checkoutSummaryUnits").textContent = `${totalUnits} motocicletas 0 KM`;
-  document.getElementById("checkoutSummaryTotal").textContent = formatMoney(totalValor);
+  const summary = getOrderAdvanceSummary(state.cart);
+  document.getElementById("checkoutSummaryUnits").textContent = `${summary.totalUnits} veículo(s)`;
+  document.getElementById("checkoutSummaryTotal").textContent = formatMoney(summary.totalValor);
   document.getElementById("checkoutPaymentChoice").textContent = getPaymentMomentLabel(pagamento);
-  document.getElementById("checkoutFaturamentoChoice").textContent = faturamentoSelect.options[faturamentoSelect.selectedIndex].text;
-  document.getElementById("checkoutAppliedPriceChoice").textContent =
-    pagamento === "Na entrega" || faturamento !== "Pra faturar" ? "Preço faturado" : "Preço para faturar";
-  priceRule.textContent = pagamento === "Na entrega"
-    ? "Pagamento na entrega: será aplicado o preço do veículo já faturado."
-    : faturamento === "Pra faturar"
-      ? "Faturamento escolhido: será aplicado o preço para faturar, com pagamento imediato via PIX."
-      : "Faturamento escolhido: será aplicado o preço do veículo já faturado.";
+  document.getElementById("checkoutFaturamentoChoice").textContent = billingSummary.label;
+  document.getElementById("checkoutAppliedPriceChoice").textContent = billingSummary.priceLabel;
+
+  const chkAdvBox = document.getElementById("checkoutAdvanceBox");
+  const chkImmRow = document.getElementById("checkoutImmediateRow");
+  const chkImmAmt = document.getElementById("checkoutImmediateAmount");
+  const chkAdv50Row = document.getElementById("checkoutAdvance50Row");
+  const chkAdvAmt = document.getElementById("checkoutAdvanceAmount");
+  const chkRemRow = document.getElementById("checkoutRemainingRow");
+  const chkRemAmt = document.getElementById("checkoutRemainingAmount");
+  if (chkAdvBox && chkAdvAmt && chkRemRow && chkRemAmt) {
+    chkAdvBox.classList.toggle("hidden", !summary.hasAdvanceRequired);
+    if (chkImmRow && chkImmAmt) {
+      chkImmRow.classList.toggle("hidden", !summary.hasImmediateNotice);
+      chkImmAmt.textContent = formatMoney(summary.immediateAmount);
+    }
+    if (chkAdv50Row) {
+      chkAdv50Row.classList.toggle("hidden", !summary.hasAdvance50Notice);
+    }
+    chkAdvAmt.textContent = formatMoney(summary.advanceAmount);
+    chkRemRow.classList.toggle("hidden", !(summary.hasAdvanceRequired && summary.remainingAmount > 0));
+    chkRemAmt.textContent = formatMoney(summary.remainingAmount);
+  }
+
+  if (priceRule) {
+    if (summary.hasImmediateNotice && summary.hasAdvance50Notice) {
+      priceRule.textContent = `Aviso (> 35 mil): pra faturar pagamento imediato (${formatMoney(summary.immediateAmount)}) e já faturada na entrega adiantar 50% (${formatMoney(summary.advanceAmount)}).`;
+    } else if (summary.hasImmediateNotice) {
+      priceRule.textContent = `Aviso (> 35 mil): veículo pra faturar requer pagamento imediato (${formatMoney(summary.immediateAmount)}).`;
+    } else if (summary.hasAdvance50Notice) {
+      priceRule.textContent = `Aviso (> 35 mil): se escolher pagar na entrega, adiantar 50% (${formatMoney(summary.advanceAmount)}).`;
+    } else {
+      priceRule.textContent = "Você pode alternar entre \"Pra faturar\" e \"Já faturada\" em cada veículo acima.";
+    }
+  }
 }
 
 function openCheckout() {
@@ -1096,6 +1419,7 @@ function closeCheckout() {
 
 function updateCheckoutPaymentInfo() {
   const isImmediate = document.getElementById("lojaPagMomento").value === "Adiantado";
+  const summary = getOrderAdvanceSummary(state.cart);
   const pixInfo = document.getElementById("checkoutPixInfo");
   const pixMissing = document.getElementById("checkoutPixMissing");
   const submitButton = document.getElementById("btnSubmitOrder");
@@ -1103,8 +1427,9 @@ function updateCheckoutPaymentInfo() {
     state.config.pixKey && state.config.pixBank && state.config.pixBeneficiary
   );
 
+  const showPixDetails = (isImmediate || summary.hasAdvanceRequired) && hasPixDetails && !state.pixConfigLoading;
   const pixUnavailable = !hasPixDetails || state.pixConfigLoading;
-  pixInfo.classList.toggle("hidden", !isImmediate || pixUnavailable);
+  pixInfo.classList.toggle("hidden", !showPixDetails);
   pixMissing.classList.toggle("hidden", !isImmediate || !pixUnavailable);
   pixMissing.textContent = state.pixConfigLoading
     ? "Carregando os dados de PIX da loja..."
@@ -1115,7 +1440,7 @@ function updateCheckoutPaymentInfo() {
   submitButton.classList.toggle("opacity-50", submitButton.disabled);
   submitButton.classList.toggle("cursor-not-allowed", submitButton.disabled);
 
-  if (isImmediate && !pixUnavailable) {
+  if (showPixDetails) {
     document.getElementById("checkoutPixKey").textContent = state.config.pixKey;
     document.getElementById("checkoutPixBank").textContent = state.config.pixBank;
     document.getElementById("checkoutPixBeneficiary").textContent = state.config.pixBeneficiary;
@@ -1157,9 +1482,26 @@ function handleOrderSubmit(e, saveForReview = false) {
 
   // Gera número do pedido
   const orderId = "PED-" + Math.floor(10000 + Math.random() * 90000);
-  const totalUnits = state.cart.reduce((s, i) => s + i.quantidade, 0);
-  const totalValor = state.cart.reduce((s, i) => s + (i.precoUnitario * i.quantidade), 0);
+  const summary = getOrderAdvanceSummary(state.cart);
+  const billingSummary = getCartBillingSummary(state.cart);
+  const totalUnits = summary.totalUnits;
+  const totalValor = summary.totalValor;
   const todayISO = getTodayISO();
+
+  const itemsBreakdown = state.cart.map(it =>
+    `${it.quantidade}x ${it.nome} (${it.cor || "Padrão"} - ${it.tipoCompra || "Pra faturar"})`
+  ).join(" | ");
+  const autoObsParts = [];
+  if (billingSummary.label === "Misto (por veículo)") {
+    autoObsParts.push(`Itens por tipo: ${itemsBreakdown}`);
+  }
+  if (summary.hasImmediateNotice) {
+    autoObsParts.push(`Aviso pra faturar > R$ 35 mil (pagamento imediato): ${formatMoney(summary.immediateAmount)}`);
+  }
+  if (summary.hasAdvance50Notice) {
+    autoObsParts.push(`Aviso já faturada > R$ 35 mil (se na entrega, adiantar 50%): ${formatMoney(summary.advanceAmount)}`);
+  }
+  const finalObservacoes = [lojaObservacoes, ...autoObsParts].filter(Boolean).join(" | ");
 
   const newOrder = normalizeOrder({
     id: orderId,
@@ -1174,11 +1516,11 @@ function handleOrderSubmit(e, saveForReview = false) {
       telefone: lojaTelefone,
       cidade: lojaCidade,
       uf: lojaUF,
-      observacoes: lojaObservacoes
+      observacoes: finalObservacoes
     },
     pagamento: {
       momento: pagMomento,
-      faturamento: pagFaturamento,
+      faturamento: billingSummary.selectValue || pagFaturamento,
       status: "Pendente"
     },
     entrega: {
@@ -1219,10 +1561,25 @@ function handleOrderSubmit(e, saveForReview = false) {
 
 // Modal de Confirmação com WhatsApp formatado e Botão de Impressão
 function openSuccessModal(order, savedForReview = false) {
+  const summary = getOrderAdvanceSummary(order.itens);
   document.getElementById("successOrderId").textContent = `#${order.id}`;
   document.getElementById("successLojaNome").textContent = `${order.lojista.nome} (${order.lojista.responsavel})`;
-  document.getElementById("successQtdMotos").textContent = `${order.totalUnits} motocicletas`;
+  document.getElementById("successQtdMotos").textContent = `${order.totalUnits} veículo(s)`;
   document.getElementById("successTotal").textContent = formatMoney(order.totalValor);
+  const successAdvRow = document.getElementById("successAdvanceRow");
+  const successAdvLabel = document.getElementById("successAdvanceLabel");
+  const successAdvVal = document.getElementById("successAdvanceValue");
+  if (successAdvRow && successAdvVal) {
+    successAdvRow.classList.toggle("hidden", !summary.hasAdvanceRequired);
+    if (successAdvLabel) {
+      successAdvLabel.textContent = summary.hasImmediateNotice && summary.hasAdvance50Notice
+        ? "Aviso > 35 mil (imediato + 50%):"
+        : summary.hasImmediateNotice
+          ? "Aviso pra faturar > 35 mil (imediato):"
+          : "Aviso já faturada > 35 mil (50%):";
+    }
+    successAdvVal.textContent = formatMoney(summary.suggestedNowAmount);
+  }
   document.getElementById("successStatusLabel").textContent = savedForReview
     ? "Pedido salvo para análise administrativa"
     : "Solicitação Enviada com Sucesso";
@@ -1235,34 +1592,48 @@ function openSuccessModal(order, savedForReview = false) {
   document.getElementById("btnSuccessWhatsApp").classList.toggle("hidden", savedForReview);
 
   // Formata a Mensagem do WhatsApp
-  let msg = `🏍️ *SOLICITAÇÃO DE PEDIDO B2B - 0 KM*\n`;
+  let msg = `🏍️ *PEDIDO 0 KM - LOJISTA*\n`;
   msg += `📋 *Pedido:* #${order.id}\n`;
   msg += `📅 *Data:* ${new Date().toLocaleDateString('pt-BR')}\n\n`;
   msg += `🏢 *DADOS DO LOJISTA:*\n`;
   msg += `• *Loja:* ${order.lojista.nome}\n`;
   msg += `• *Responsável:* ${order.lojista.responsavel}\n`;
   msg += `• *CPF/CNPJ:* ${order.lojista.cnpj || "Não informado"}\n`;
-  msg += `• *Endereço da loja:* ${order.lojista.endereco}\n`;
+  msg += `• *Endereço:* ${order.lojista.endereco}\n`;
   msg += `• *Contato:* ${order.lojista.telefone}\n`;
-  msg += `• *Local:* ${order.lojista.cidade} - ${order.lojista.uf}\n\n`;
+  msg += `• *Cidade/UF:* ${order.lojista.cidade} - ${order.lojista.uf}\n\n`;
   msg += `💳 *Pagamento:* ${getPaymentMomentLabel(order.pagamento.momento)}\n`;
-  msg += `🧾 *Faturamento:* ${order.pagamento.faturamento}\n`;
-  if (order.pagamento.momento === "Adiantado") {
+  if (order.pagamento.momento === "Adiantado" && state.config.pixKey) {
     msg += `• *PIX:* ${state.config.pixKey} · ${state.config.pixBank} · ${state.config.pixBeneficiary}\n`;
   }
-  msg += `🪪 Se o faturamento for feito no nome do cliente, enviar documento pelo WhatsApp comercial.\n\n`;
-  
-  msg += `📦 *MOTOCICLETAS SOLICITADAS:*\n`;
+  msg += `\n📦 *VEÍCULOS SOLICITADOS:*\n`;
   order.itens.forEach((it, idx) => {
-    msg += `${idx + 1}. *${it.nome}* (${it.cor || 'Padrão'})\n`;
-    msg += `   Qtd: ${it.quantidade} un. x ${formatMoney(it.precoUnitario)} = *${formatMoney(it.quantidade * it.precoUnitario)}*\n`;
+    const tipo = it.tipoCompra === "Já faturada" ? "Já faturada" : "Pra faturar no nome";
+    const sub = it.quantidade * it.precoUnitario;
+    msg += `${idx + 1}. *${it.nome}* | Cor: *${it.cor || "Padrão"}*\n`;
+    msg += `   Tipo: *${tipo}*\n`;
+    msg += `   Qtd: ${it.quantidade} un. x ${formatMoney(it.precoUnitario)} = *${formatMoney(sub)}*\n`;
+    if (Number(it.precoUnitario) > ADVANCE_THRESHOLD) {
+      msg += tipo === "Já faturada"
+        ? `   ℹ️ Aviso (> 35 mil): se pagar na entrega, adiantar 50% (*${formatMoney(sub * ADVANCE_RATE)}*)\n`
+        : `   ℹ️ Aviso (> 35 mil pra faturar): *pagamento imediato* (*${formatMoney(sub)}*)\n`;
+    }
   });
 
-  msg += `\n💰 *VALOR TOTAL ESTIMADO:* ${formatMoney(order.totalValor)} (${order.totalUnits} motos)\n`;
-  if (order.lojista.observacoes) {
-    msg += `📝 *Observações:* ${order.lojista.observacoes}\n`;
+  msg += `\n💰 *VALOR TOTAL:* ${formatMoney(order.totalValor)} (${order.totalUnits} veículo(s))\n`;
+  if (summary.hasImmediateNotice) {
+    msg += `ℹ️ *Aviso pra faturar (> R$ 35 mil):* pagamento imediato de *${formatMoney(summary.immediateAmount)}*\n`;
   }
-  msg += `\n_Aguardamos a confirmação de faturamento e chassi disponível._`;
+  if (summary.hasAdvance50Notice) {
+    msg += `ℹ️ *Aviso já faturada (> R$ 35 mil):* se pagar na entrega, adiantar 50% (*${formatMoney(summary.advanceAmount)}*)\n`;
+  }
+  if (summary.hasAdvanceRequired && summary.remainingAmount > 0) {
+    msg += `• *Saldo restante estimado:* ${formatMoney(summary.remainingAmount)}\n`;
+  }
+  if (order.lojista.observacoes) {
+    msg += `📝 *Obs:* ${order.lojista.observacoes}\n`;
+  }
+  msg += `\n_Aguardamos confirmação do pedido e disponibilidade._`;
 
   const cleanPhone = (state.config.whatsappNumber || "5598988888888").replace(/\D/g, "");
   const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
@@ -6211,29 +6582,42 @@ document.addEventListener("DOMContentLoaded", () => {
     renderCatalog();
   });
 
-  // Modal de Detalhes
-  document.getElementById("btnCloseModalDetalhes").addEventListener("click", closeMotoDetails);
-  document.getElementById("modalDetalhes").addEventListener("click", (e) => {
-    if (e.target.id === "modalDetalhes") closeMotoDetails();
-  });
+  // Modal de Detalhes (removido na vitrine simplificada para lojistas; mantido com guarda segura)
+  const btnCloseDetalhes = document.getElementById("btnCloseModalDetalhes");
+  if (btnCloseDetalhes) btnCloseDetalhes.addEventListener("click", closeMotoDetails);
+  const modalDetalhesEl = document.getElementById("modalDetalhes");
+  if (modalDetalhesEl) {
+    modalDetalhesEl.addEventListener("click", (e) => {
+      if (e.target.id === "modalDetalhes") closeMotoDetails();
+    });
+  }
 
-  document.getElementById("modalBtnMinusQty").addEventListener("click", () => {
-    const input = document.getElementById("modalInputQty");
-    let val = parseInt(input.value) || 1;
-    if (val > 1) input.value = val - 1;
-  });
+  const modalBtnMinusQty = document.getElementById("modalBtnMinusQty");
+  if (modalBtnMinusQty) {
+    modalBtnMinusQty.addEventListener("click", () => {
+      const input = document.getElementById("modalInputQty");
+      let val = parseInt(input.value) || 1;
+      if (val > 1) input.value = val - 1;
+    });
+  }
 
-  document.getElementById("modalBtnPlusQty").addEventListener("click", () => {
-    const input = document.getElementById("modalInputQty");
-    let val = parseInt(input.value) || 1;
-    input.value = val + 1;
-  });
+  const modalBtnPlusQty = document.getElementById("modalBtnPlusQty");
+  if (modalBtnPlusQty) {
+    modalBtnPlusQty.addEventListener("click", () => {
+      const input = document.getElementById("modalInputQty");
+      let val = parseInt(input.value) || 1;
+      input.value = val + 1;
+    });
+  }
 
-  document.getElementById("modalBtnAddToCart").addEventListener("click", () => {
-    if (!state.currentModalMoto) return;
-    const qty = parseInt(document.getElementById("modalInputQty").value) || 1;
-    if (addToCart(state.currentModalMoto, qty, state.currentModalColor)) closeMotoDetails();
-  });
+  const modalBtnAddToCart = document.getElementById("modalBtnAddToCart");
+  if (modalBtnAddToCart) {
+    modalBtnAddToCart.addEventListener("click", () => {
+      if (!state.currentModalMoto) return;
+      const qty = parseInt(document.getElementById("modalInputQty").value) || 1;
+      if (addToCart(state.currentModalMoto, qty, state.currentModalColor)) closeMotoDetails();
+    });
+  }
 
   // Carrinho Drawer
   document.getElementById("btnOpenCart").addEventListener("click", openCart);
@@ -6241,6 +6625,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnCloseCart").addEventListener("click", closeCart);
   document.getElementById("cartBackdrop").addEventListener("click", closeCart);
   document.getElementById("btnContinueShopping").addEventListener("click", closeCart);
+  const btnAddMoreVehicles = document.getElementById("btnAddMoreVehicles");
+  if (btnAddMoreVehicles) btnAddMoreVehicles.addEventListener("click", closeCart);
   document.getElementById("btnClearCart").addEventListener("click", clearCart);
   document.getElementById("btnGoToCheckout").addEventListener("click", openCheckout);
 
