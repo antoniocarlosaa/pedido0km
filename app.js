@@ -2680,7 +2680,7 @@ async function handleSaveUnidade(event) {
   }
   let unitSaved = false;
   try {
-    const submittedChassis = new Set();
+    const submittedChassis = new Map();
     const note = uppercaseText(document.getElementById("unidadeObservacao").value);
     const submittedUnits = [];
     for (let index = 0; index < entries.length; index++) {
@@ -2699,13 +2699,20 @@ async function handleSaveUnidade(event) {
         alert(`Informe o chassi completo ou pelo menos os últimos 5 caracteres da moto ${index + 1}.`);
         return;
       }
-      if (submittedChassis.has(chassi) || state.unidades.some(unit =>
-        unit.chassi.toUpperCase() === chassi && unit.id !== old?.id
-      )) {
-        alert(`Já existe uma unidade cadastrada com o chassi informado na moto ${index + 1}.`);
+      const numeroNota = uppercaseText(value("numeroNota"));
+      const submittedDuplicate = submittedChassis.get(chassi);
+      const existingDuplicate = state.unidades.find(unit =>
+        String(unit.chassi || "").replace(/[^A-Z0-9]/gi, "").toUpperCase() === chassi
+        && unit.id !== old?.id
+      );
+      if (submittedDuplicate || existingDuplicate) {
+        const duplicateDetails = existingDuplicate
+          ? `Cadastro existente: chassi ${existingDuplicate.chassi || chassi}, NF ${existingDuplicate.numeroNota || "não informada"}.`
+          : `Já informado na moto ${submittedDuplicate.index + 1}: chassi ${submittedDuplicate.chassi}, NF ${submittedDuplicate.numeroNota || "não informada"}.`;
+        alert(`O chassi ${chassi} da moto ${index + 1} já está cadastrado.\nNF informada agora: ${numeroNota || "não informada"}.\n${duplicateDetails}`);
         return;
       }
-      submittedChassis.add(chassi);
+      submittedChassis.set(chassi, { index, chassi, numeroNota });
       const unit = {
         ...(old || {}),
         id: old?.id || (window.crypto && crypto.randomUUID
@@ -2725,7 +2732,7 @@ async function handleSaveUnidade(event) {
         pedidoCodigo: old?.pedidoCodigo || "",
         entregaAnterior: old?.entregaAnterior || null,
         createdAt: old?.createdAt || new Date().toISOString(),
-        numeroNota: uppercaseText(value("numeroNota")),
+        numeroNota,
         comprador: uppercaseText(value("comprador")),
         concessionaria: uppercaseText(value("concessionaria")),
         cidadeCompra: uppercaseText(value("cidadeCompra")),
