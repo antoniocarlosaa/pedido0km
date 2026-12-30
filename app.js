@@ -2125,14 +2125,21 @@ function renderAdminUnidades() {
   }
   const tripGroups = new Map();
   for (const unit of filtered) {
-    const tripKey = unit.viagemNumero || unit.viagemData
-      ? `${unit.viagemNumero || ""}|||${unit.viagemData || ""}`
-      : `unidade|||${unit.id}`;
+    const tripNumber = normalizeInventoryText(unit.viagemNumero);
+    const tripKey = tripNumber
+      ? `viagem|||${tripNumber}`
+      : unit.viagemData
+        ? `data|||${unit.viagemData}`
+        : `unidade|||${unit.id}`;
     if (!tripGroups.has(tripKey)) tripGroups.set(tripKey, []);
     tripGroups.get(tripKey).push(unit);
   }
   list.innerHTML = Array.from(tripGroups.values()).map(units => {
     const firstUnit = units[0];
+    const tripDates = Array.from(new Set(units.map(unit => unit.viagemData).filter(Boolean))).sort();
+    const tripDateLabel = tripDates.length > 1
+      ? `Datas cadastradas: ${tripDates.map(formatDateBR).join(", ")}`
+      : `Data da viagem: ${formatDateBR(tripDates[0] || "")}`;
     const tripTitle = firstUnit.viagemNumero
       ? `Viagem ${escapeHtml(firstUnit.viagemNumero)}`
       : "Viagem não informada";
@@ -2176,7 +2183,7 @@ function renderAdminUnidades() {
   }).join("");
     return `<section class="rounded-2xl border border-red-200 bg-red-50/40 p-3 sm:p-4 space-y-3">
       <header class="flex flex-wrap items-center justify-between gap-2">
-        <div><h3 class="font-bold text-slate-900">${tripTitle}</h3><p class="text-xs text-slate-500">Data da viagem: ${formatDateBR(firstUnit.viagemData)}</p></div>
+      <div><h3 class="font-bold text-slate-900">${tripTitle}</h3><p class="text-xs text-slate-500">${tripDateLabel}</p></div>
         <span class="rounded-full bg-white px-3 py-1 text-xs font-bold text-red-700 border border-red-100">${units.length} moto(s)</span>
       </header>
       <div class="space-y-2">${unitCards}</div>
