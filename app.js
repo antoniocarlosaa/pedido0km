@@ -2248,12 +2248,7 @@ function openUnidadeModal(unitId = "") {
   document.getElementById("unidadeId").value = unit ? unit.id : "";
   const fields = {
     unidadeViagemNumero: unit?.viagemNumero || "",
-    unidadeViagemData: unit?.viagemData || getTodayISO(),
-    unidadeCliente: unit?.cliente || "",
-    unidadeLoja: unit?.loja || "",
-    unidadeCidadeDestino: unit?.cidadeDestino || "",
-    unidadeDataVenda: unit?.dataVenda || "",
-    unidadeDataEntrega: unit?.dataEntrega || ""
+    unidadeViagemData: unit?.viagemData || getTodayISO()
   };
   Object.entries(fields).forEach(([id, value]) => { document.getElementById(id).value = value; });
   const entries = document.getElementById("unidadeEntradasMotos");
@@ -2261,6 +2256,7 @@ function openUnidadeModal(unitId = "") {
   addUnitEntry(unit);
   const addButton = document.getElementById("btnAdicionarMotoViagem");
   addButton.classList.toggle("hidden", !!unit);
+  document.getElementById("btnAdicionarOutraMoto").classList.toggle("hidden", !!unit);
   document.getElementById("unidadeViagemNumero").required = !unit;
   document.getElementById("unidadeViagemData").required = !unit;
   const modal = document.getElementById("modalUnidadeMoto");
@@ -2305,11 +2301,23 @@ function addUnitEntry(unit = null) {
           <option>Comprada</option><option>Recebida</option><option>Disponível</option><option>Vendida</option><option>Entregue</option>
         </select>
       </label>
-      <label class="text-xs font-semibold text-slate-700 sm:col-span-2">CRLV desta moto (PDF ou imagem)
-        <input data-unit-file="crlv" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs">
+      <label class="text-xs font-semibold text-slate-700">Tipo do código
+        <select data-unit-field="codigoDocumentoTipo" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+          <option value="NF-e">Nota fiscal / NF-e</option>
+          <option value="CRLV">QR Code do CRLV</option>
+        </select>
       </label>
+      <div class="sm:col-span-2 flex items-end gap-2">
+        <label class="text-xs font-semibold text-slate-700 flex-1">Código de barras / QR
+          <input data-unit-field="codigoDocumento" data-preserve-case maxlength="2000" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm font-mono">
+        </label>
+        <button type="button" data-unit-action="scan-document" class="shrink-0 px-3 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">Ler código</button>
+      </div>
       <label class="text-xs font-semibold text-slate-700">Número da nota fiscal
         <input data-unit-field="numeroNota" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700 sm:col-span-2">CRLV desta moto (PDF ou imagem)
+        <input data-unit-file="crlv" type="file" accept=".pdf,image/*" class="mt-1 block w-full text-xs">
       </label>
       <label class="text-xs font-semibold text-slate-700">Faturado em nome de
         <input data-unit-field="comprador" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
@@ -2329,18 +2337,6 @@ function addUnitEntry(unit = null) {
       <label class="text-xs font-semibold text-slate-700">Data de recebimento
         <input data-unit-field="dataRecebimento" type="date" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
       </label>
-      <label class="text-xs font-semibold text-slate-700">Tipo do código
-        <select data-unit-field="codigoDocumentoTipo" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm">
-          <option value="NF-e">Nota fiscal / NF-e</option>
-          <option value="CRLV">QR Code do CRLV</option>
-        </select>
-      </label>
-      <div class="sm:col-span-2 flex items-end gap-2">
-        <label class="text-xs font-semibold text-slate-700 flex-1">Código de barras / QR
-          <input data-unit-field="codigoDocumento" data-preserve-case maxlength="2000" class="mt-1 w-full px-3 py-2 border rounded-lg bg-slate-50 text-sm font-mono">
-        </label>
-        <button type="button" data-unit-action="scan-document" class="shrink-0 px-3 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">Ler código</button>
-      </div>
       <label class="text-xs font-semibold text-slate-700">XML desta NF-e
         <input data-unit-file="xml" type="file" accept=".xml,text/xml,application/xml" class="mt-1 block w-full text-xs">
       </label>
@@ -2733,11 +2729,6 @@ async function handleSaveUnidade(event) {
         dataRecebimento: value("dataRecebimento"),
         viagemNumero: tripNumber,
         viagemData: tripDate,
-        cliente: uppercaseText(document.getElementById("unidadeCliente").value),
-        loja: uppercaseText(document.getElementById("unidadeLoja").value),
-        cidadeDestino: uppercaseText(document.getElementById("unidadeCidadeDestino").value),
-        dataVenda: document.getElementById("unidadeDataVenda").value,
-        dataEntrega: document.getElementById("unidadeDataEntrega").value,
         notaFiscalPath: old?.notaFiscalPath || "",
         crlvPath: old?.crlvPath || "",
         notaFiscalLocal: old?.notaFiscalLocal || null,
@@ -6842,13 +6833,18 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnFecharUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("btnCancelarUnidade").addEventListener("click", closeUnidadeModal);
   document.getElementById("formUnidadeMoto").addEventListener("submit", handleSaveUnidade);
-  document.getElementById("btnAdicionarMotoViagem").addEventListener("click", () => {
+  const addVehicleEntry = event => {
     if (document.querySelectorAll("#unidadeEntradasMotos .unit-entry").length >= 500) {
       showToast("Uma viagem pode ter no máximo 500 motos por cadastro.");
       return;
     }
-    addUnitEntry();
-  });
+    const entry = addUnitEntry();
+    if (event.currentTarget.id === "btnAdicionarOutraMoto") {
+      entry.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+  document.getElementById("btnAdicionarMotoViagem").addEventListener("click", addVehicleEntry);
+  document.getElementById("btnAdicionarOutraMoto").addEventListener("click", addVehicleEntry);
   document.getElementById("unidadeEntradasMotos").addEventListener("change", event => {
     const row = event.target.closest(".unit-entry");
     if (!row) return;
